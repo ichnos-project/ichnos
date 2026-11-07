@@ -188,8 +188,10 @@ planted_environment() {
   env
 }
 env_after=$(planted_environment)
+# bash itself gives a command _, and bash 5 gives SHLVL to the last command of
+# a command substitution, which it runs without forking.
 expect_equal "environment after isolate_environment" \
-  "$(printf '%s\n' "$env_after" | grep -v '^_=' | LC_ALL=C sort)" \
+  "$(printf '%s\n' "$env_after" | grep -v -E '^(_|SHLVL)=' | LC_ALL=C sort)" \
   "$(printf '%s\n' BUILDKIT_NO_CLIENT_TOKEN=true DOCKER_CONFIG=/planted/config GIT_CONFIG_GLOBAL=/dev/null \
     GIT_CONFIG_NOSYSTEM=1 "HOME=$HOME" "PATH=$PATH" | LC_ALL=C sort)"
 
