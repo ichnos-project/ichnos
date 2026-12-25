@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY go.mod go.sum ./",
+            "lines": {
+              "start": 3,
+              "end": 3
+            }
+          },
+          "cause": "evicted",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 0
+        },
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "other-field",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}

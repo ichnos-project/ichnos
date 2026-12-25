@@ -1,0 +1,303 @@
+package render
+
+import (
+	"fmt"
+	"io"
+	"math"
+	"slices"
+	"strings"
+
+	"github.com/ichnos-project/ichnos/pkg/report"
+	"github.com/ichnos-project/ichnos/pkg/snapshot"
+)
+
+const (
+	// maxMarkdownBytes leaves room for a publisher's own text in a GitHub
+	// comment, which holds at most 65536 characters.
+	maxMarkdownBytes = 60_000
+	// noteBytes is room for a line that says what was left out.
+	noteBytes = 200
+	// maxListed is how many changes, platforms, stages or lines one list shows.
+	maxListed = 5
+	// maxOtherMisses is how many misses are shown for a platform after the first,
+	// without those that follow from another.
+	maxOtherMisses = 10
+)
+
+// Markdown writes r for the author of a pull request, as GitHub Flavored
+// Markdown. It leads with the first miss of each platform, counts the misses
+// that follow from it, and is short enough for one GitHub comment: what it
+// leaves out, it counts.
+func Markdown(w io.Writer, r *report.Report) error {
+	if _, err := io.WriteString(w, markdown(r)); err != nil {
+		return fmt.Errorf("writing the Markdown report: %w", err)
+	}
+	return nil
+}
+
+func markdown(r *report.Report) string {
+	var b strings.Builder
+	b.WriteString("## Build cache report\n\n")
+	foot := footer(r)
+	if r.Status != report.StatusCompared || len(r.Platforms) == 0 {
+		b.WriteString("**The builds were not compared, so this report cannot say whether a step missed the cache.**\n\n")
+		b.WriteString(notComparedReason(r) + "\n" + foot)
+		return strings.TrimRight(b.String(), "\n") + "\n"
+	}
+	room := maxMarkdownBytes - len(foot) - 2*noteBytes
+	firsts, others := make([]string, len(r.Platforms)), make([][]root, len(r.Platforms))
+	// The first miss of every platform comes before the other misses of any.
+	reserved := 0
+	for i := range r.Platforms {
+		firsts[i], others[i] = platform(&r.Platforms[i], &r.Cache)
+		reserved += len(firsts[i]) + noteBytes
+	}
+	for i, first := range firsts {
+		if b.Len()+len(first) > room {
+			fmt.Fprintf(&b, "Platforms that are only in the JSON report: %d.\n\n", len(r.Platforms)-i)
+			break
+		}
+		b.WriteString(first)
+		reserved -= len(first)
+		b.WriteString(otherMisses(others[i], &r.Cache, room-b.Len()-reserved))
+		reserved -= noteBytes
+	}
+	b.WriteString(foot)
+	return strings.TrimRight(b.String(), "\n") + "\n"
+}
+
+func notComparedReason(r *report.Report) string {
+	switch r.Status {
+	case report.StatusBaseNoSteps, report.StatusPRNoSteps:
+		reasons := provenanceReason("base build", r.BaseProvenance) + provenanceReason("pull request's build", r.PRProvenance)
+		if reasons == "" {
+			reasons = "Ichnos read no steps from one of the build records.\n"
+		}
+		return reasons
+	case report.StatusFingerprintVersions:
+		return "Different versions of Ichnos read the two builds, so every step would look changed. Read both build records with the same version.\n"
+	case report.StatusCompared, report.StatusNoCommonPlatform:
+		return "The builds have no target platform in common. Compare two builds for the same platform.\n"
+	}
+	return "This version of Ichnos does not know the reason that the report gives.\n"
+}
+
+func provenanceReason(build string, state snapshot.ProvenanceState) string {
+	switch state {
+	case snapshot.ProvenanceRead:
+		return ""
+	case snapshot.ProvenanceMissing:
+		return "- The record of the " + build + " has no step definitions, as when a build fails. Use the record of a build that succeeded.\n"
+	case snapshot.ProvenanceUnsupported:
+		return "- The record of the " + build + " has provenance in a format that Ichnos does not read. Ichnos reads SLSA v1 provenance, which BuildKit records since v0.28.0.\n"
+	case snapshot.ProvenanceNoSteps:
+		return "- The provenance in the record of the " + build + " has no step definitions. Export the record of that build again.\n"
+	}
+	return "- Ichnos cannot tell whether the record of the " + build + " has step definitions.\n"
+}
+
+func footer(r *report.Report) string {
+	var b strings.Builder
+	if len(r.NotCompared) > 0 {
+		b.WriteString("Platforms not compared, because only one of the builds has them: " + codeSpans(r.NotCompared) + ".\n\n")
+	}
+	var cache []string
+	if n := r.Cache.FailedImports; n > 0 {
+		cache = append(cache, fmt.Sprintf("Cache imports that failed: %d of %d.", n, max(n, len(r.Cache.Imports))))
+	}
+	if ms := r.Cache.ImportMillis; ms > 0 {
+		cache = append(cache, "Cache import time: "+duration(ms)+".")
+	}
+	if ms := r.Cache.ExportMillis; ms > 0 {
+		cache = append(cache, "Cache export time: "+duration(ms)+".")
+	}
+	if len(cache) > 0 {
+		b.WriteString(strings.Join(cache, " ") + "\n")
+	}
+	return b.String()
+}
+
+// platform returns the section for p up to its first miss, and the misses that do
+// not follow from that one.
+func platform(p *report.Platform, cache *report.Cache) (first string, others []root) {
+	var b strings.Builder
+	b.WriteString("### Platform " + codeSpan(p.Platform) + "\n\n")
+	if len(p.Misses) == 0 {
+		if p.Hits <= 0 {
+			b.WriteString("**No step reported a cache hit or miss.**\n\n")
+		} else {
+			fmt.Fprintf(&b, "**No step missed the cache.** Steps that used it: %d.\n\n", p.Hits)
+		}
+		return b.String(), nil
+	}
+
+	roots := foldMisses(p.Misses)
+	miss := roots[0].miss
+	fmt.Fprintf(&b, "**The first cache miss is %s:** %s\n\n", where(miss.Step), codeSpan(miss.Step.Text))
+	e := explain(miss, cache)
+	b.WriteString("**Why:** " + e.why + "\n\n")
+	writeList(&b, e.details)
+	if len(e.unproven) > 0 {
+		b.WriteString("**What else differs:** " + unprovenIntro + "\n\n")
+		writeList(&b, e.unproven)
+	}
+	if len(e.advice) > 0 {
+		b.WriteString("**What to do:** " + strings.Join(e.advice, " ") + "\n\n")
+	}
+	if cost := roots[0].cost(); cost != "" {
+		b.WriteString("**What it cost:** " + cost + "\n\n")
+	}
+	fmt.Fprintf(&b, "Steps that used the cache: %d. Steps that missed it: %d.\n\n", max(p.Hits, 0), len(p.Misses))
+	return b.String(), roots[1:]
+}
+
+func writeList(b *strings.Builder, items []string) {
+	for _, item := range items {
+		b.WriteString("- " + item + "\n")
+	}
+	if len(items) > 0 {
+		b.WriteString("\n")
+	}
+}
+
+// otherMisses shows the first roots that fit in room bytes, and counts the rest.
+// What it writes besides them fits in noteBytes.
+func otherMisses(roots []root, cache *report.Cache, room int) string {
+	if len(roots) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	hidden := countMisses(roots)
+	fmt.Fprintf(&b, "<details>\n<summary>Misses that do not follow from the first one: %d</summary>\n\n", hidden)
+	empty := b.Len()
+	for i := range roots[:min(len(roots), maxOtherMisses)] {
+		m := roots[i].miss
+		e := explain(m, cache)
+		parts := append([]string{e.why}, e.details...)
+		if len(e.unproven) > 0 {
+			parts = append(append(parts, unprovenIntro), e.unproven...)
+		}
+		if cost := roots[i].cost(); cost != "" {
+			parts = append(parts, cost)
+		}
+		entry := fmt.Sprintf("- **%s:** %s. %s\n", capitalize(where(m.Step)), codeSpan(m.Step.Text), strings.Join(parts, " "))
+		if b.Len()+len(entry) > room {
+			continue
+		}
+		b.WriteString(entry)
+		hidden -= countMisses(roots[i : i+1])
+	}
+	if b.Len() == empty {
+		return fmt.Sprintf("Other misses that are only in the JSON report: %d.\n\n", hidden)
+	}
+	if hidden > 0 {
+		fmt.Fprintf(&b, "- Only in the JSON report: %d more.\n", hidden)
+	}
+	b.WriteString("\n</details>\n\n")
+	return b.String()
+}
+
+// root is a miss that follows from no other, with a count of those that follow
+// from it.
+type root struct {
+	miss      *report.Miss
+	followers int
+	millis    int64
+	// untimed is true when a follower does not say how long it ran.
+	untimed bool
+	// changed are the places of the followers that have a change of their own.
+	changed []string
+}
+
+// foldMisses groups misses by the one they follow from. A miss whose Follows is
+// not an earlier index becomes a root, so that no miss is lost.
+func foldMisses(misses []report.Miss) []root {
+	var roots []root
+	rootOf := make([]int, len(misses))
+	for i := range misses {
+		m := &misses[i]
+		if m.Cause != report.CauseEarlierMiss || m.Follows < 0 || m.Follows >= i {
+			rootOf[i] = len(roots)
+			roots = append(roots, root{miss: m})
+			continue
+		}
+		rootOf[i] = rootOf[m.Follows]
+		r := &roots[rootOf[i]]
+		r.followers++
+		r.untimed = r.untimed || m.Millis <= 0
+		if ms := max(m.Millis, 0); ms > math.MaxInt64-r.millis {
+			r.millis = math.MaxInt64
+		} else {
+			r.millis += ms
+		}
+		// The two steps of a COPY --link are in the same place.
+		if place := where(m.Step); len(m.Changes) > 0 && !slices.Contains(r.changed[max(0, len(r.changed)-1):], place) {
+			r.changed = append(r.changed, place)
+		}
+	}
+	return roots
+}
+
+// countMisses counts the roots and the misses that follow from them.
+func countMisses(roots []root) int {
+	n := len(roots)
+	for i := range roots {
+		n += roots[i].followers
+	}
+	return n
+}
+
+func (r *root) cost() string {
+	var parts []string
+	if r.miss.Millis > 0 {
+		parts = append(parts, "This step ran for "+duration(r.miss.Millis)+".")
+	}
+	if r.followers > 0 {
+		steps := "1 later step that builds on it"
+		if r.followers > 1 {
+			steps = fmt.Sprintf("%d later steps that build on it", r.followers)
+		}
+		text := steps + " missed too"
+		if r.millis > 0 {
+			text += ", with "
+			if r.untimed {
+				text += "at least "
+			}
+			text += duration(r.millis) + " of step time"
+		}
+		parts = append(parts, text+".")
+	}
+	if len(r.changed) > 0 {
+		shown := r.changed[:min(len(r.changed), maxListed)]
+		parts = append(parts, "Of those, these also have a change of their own: "+listed(shown, len(r.changed))+".")
+	}
+	return strings.Join(parts, " ")
+}
+
+func where(s report.Step) string {
+	switch {
+	case s.Lines.Start <= 0:
+		return "a step with no line number"
+	case s.Lines.End > s.Lines.Start:
+		return fmt.Sprintf("lines %d to %d", s.Lines.Start, s.Lines.End)
+	}
+	return fmt.Sprintf("line %d", s.Lines.Start)
+}
+
+// capitalize is for text that starts with an ASCII letter.
+func capitalize(s string) string {
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func duration(ms int64) string {
+	const second, minute, hour = 1000, 60 * 1000, 60 * 60 * 1000
+	switch {
+	case ms < second:
+		return fmt.Sprintf("%dms", ms)
+	case ms < minute:
+		return fmt.Sprintf("%d.%ds", ms/second, ms%second/100)
+	case ms < hour:
+		return fmt.Sprintf("%dm %ds", ms/minute, ms%minute/second)
+	}
+	return fmt.Sprintf("%dh %dm", ms/hour, ms%hour/minute)
+}

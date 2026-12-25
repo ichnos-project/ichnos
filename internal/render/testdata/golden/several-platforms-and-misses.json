@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha",
+      "registry"
+    ],
+    "failedImports": 1,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 2340,
+    "exportMillis": 61000
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 2,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        },
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "earlier-miss",
+          "follows": 0,
+          "changes": [
+            {
+              "kind": "environment",
+              "name": "MODE",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 80000
+        },
+        {
+          "step": {
+            "text": "RUN go test ./...",
+            "lines": {
+              "start": 7,
+              "end": 7
+            }
+          },
+          "cause": "earlier-miss",
+          "follows": 0,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 3700000
+        },
+        {
+          "step": {
+            "text": "RUN apk add curl && rm -rf /tmp",
+            "lines": {
+              "start": 10,
+              "end": 12
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "base-image",
+              "step": {
+                "text": "FROM alpine",
+                "lines": {
+                  "start": 9,
+                  "end": 9
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 5000
+        },
+        {
+          "step": {
+            "text": "RUN true",
+            "lines": {
+              "start": 13,
+              "end": 13
+            }
+          },
+          "cause": "earlier-miss",
+          "follows": 3,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 0
+        }
+      ]
+    },
+    {
+      "platform": "linux/arm64",
+      "hits": 7,
+      "misses": []
+    }
+  ],
+  "notCompared": [
+    "linux/s390x"
+  ]
+}

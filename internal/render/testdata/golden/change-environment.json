@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "environment",
+              "name": "BUILD_ID",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}

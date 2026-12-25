@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [
+      "builder",
+      "test"
+    ],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "no-cache-filter"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
