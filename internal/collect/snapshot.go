@@ -322,8 +322,10 @@ func (b *platformBuilder) platform(ctx context.Context, rb redactedBuild) (snaps
 			}
 		case snapshot.SourceGit:
 			step.FromGit = true
+			step.Material = b.material(st)
 		case snapshot.SourceHTTP:
 			step.FromHTTP = true
+			step.Material = b.material(st)
 		case snapshot.SourceImage, snapshot.SourceOther:
 		}
 		self := b.h.self(facts)
@@ -361,6 +363,13 @@ func (b *platformBuilder) platform(ctx context.Context, rb redactedBuild) (snaps
 		p.Steps[i] = step
 	}
 	return p, nil
+}
+
+func (b *platformBuilder) material(st redactedStep) snapshot.Fingerprint {
+	if st.material == "" {
+		return snapshot.Fingerprint{}
+	}
+	return b.h.sumFields(tagMaterial, []byte(st.material))
 }
 
 // environment returns the index in p.Environments of env, whose key is key,

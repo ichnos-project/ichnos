@@ -531,6 +531,25 @@ func TestPlantedSecrets(t *testing.T) {
 				child(p, "buildDefinition")["resolvedDependencies"] = []any{map[string]any{"uri": "https://user:" + v + "@example.invalid/x"}}
 			})
 		}},
+		{"provenance linked material", false, func(b *bundle, v string) {
+			b.editProvenance(func(p map[string]any) {
+				address := "https://user:" + v + "@files.example/x?sig=" + v
+				config := child(child(child(p, "buildDefinition"), "internalParameters"), "buildConfig")
+				config["llbDefinition"] = append(asList(config["llbDefinition"]), map[string]any{
+					"id": "download", "op": map[string]any{"Op": map[string]any{"source": map[string]any{"identifier": address}}},
+				})
+				child(p, "buildDefinition")["resolvedDependencies"] = []any{map[string]any{"uri": address, "digest": map[string]any{"sha256": hex64('1')}}}
+			})
+		}},
+		{"provenance material digest", false, func(b *bundle, v string) {
+			b.editProvenance(func(p map[string]any) {
+				config := child(child(child(p, "buildDefinition"), "internalParameters"), "buildConfig")
+				config["llbDefinition"] = append(asList(config["llbDefinition"]), map[string]any{
+					"id": "download", "op": map[string]any{"Op": map[string]any{"source": map[string]any{"identifier": "https://files.example/x"}}},
+				})
+				child(p, "buildDefinition")["resolvedDependencies"] = []any{map[string]any{"uri": "https://files.example/x", "digest": map[string]any{"sha256": v}}}
+			})
+		}},
 		{"provenance github_event_payload", false, func(b *bundle, v string) {
 			b.editProvenance(func(p map[string]any) {
 				child(child(p, "buildDefinition"), "internalParameters")["github_event_payload"] = map[string]any{

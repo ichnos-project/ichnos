@@ -120,6 +120,8 @@ type redactedStep struct {
 	text   string
 	lines  lineRange
 	vertex int
+	// material is step.material, which holds only a digest.
+	material string
 	// withheld is true when the step has an input whose name looks like a
 	// credential, or when redaction removed or replaced any of its values, so
 	// a comparison cannot tell whether that input changed.
@@ -450,7 +452,7 @@ func (s scrubber) contextDirs(keys []string, attrs map[string]string) []contextD
 
 // step redacts a step, without its inputs.
 func (s scrubber) step(st step) (redactedStep, error) {
-	out := redactedStep{lines: st.lines, vertex: st.vertex}
+	out := redactedStep{lines: st.lines, vertex: st.vertex, material: st.material}
 	op, changedEnv, err := s.op(st.op, &out.withheld)
 	if err != nil {
 		return redactedStep{}, err

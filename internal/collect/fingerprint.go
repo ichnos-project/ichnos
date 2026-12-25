@@ -46,6 +46,7 @@ const (
 	// tagContextKey identifies a local build context, to find steps that
 	// load equal ones. It is not a fingerprint that a snapshot holds.
 	tagContextKey = 'K'
+	tagMaterial   = 'm'
 )
 
 // Flags of an object member while its object is read.

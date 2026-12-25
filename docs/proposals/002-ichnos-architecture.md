@@ -163,7 +163,7 @@ A snapshot is Ichnos's own normalized view of one build. It shields every consum
 
 - **Steps,** one list per platform: the Dockerfile text and location from BuildKit's provenance, the operation type, its vertex, its fingerprints, and whether it descends from a local or Git build context. Step names are not stored, because BuildKit expands build arguments into them.
 - **Vertices:** what BuildKit reported for each vertex, which a step reaches through its vertex: the cached flag, which is false for a vertex that reported an error, whether it lost a hit that way, start and end times, and the kind (build step, cache import, cache export or internal).
-- **Materials:** base images, remote `ADD` sources and Git sources, with their digests. URLs are stored as hashes.
+- **Materials:** base images, remote `ADD` sources and Git sources, with their digests. Each digest is stored only as part of a hash on the step that loads it. That hash holds no URL, but a URL written in the Dockerfile stays in the step's text, after redaction.
 - **Build context:** its directory relative to the repository root, the `.dockerignore` patterns, the `COPY` and `ADD` sources, and sources mounted into `RUN` steps. When the build context is on disk, each source that the patterns admit also has a fingerprint of its content.
 - **Cache imports and exports:** each import with its type and whether it failed, as an error class and never the raw error; the `no-cache` setting with any stage filter; exports inferred from step names, because BuildKit does not store export settings.
 - **Build arguments:** names, with hashed values.

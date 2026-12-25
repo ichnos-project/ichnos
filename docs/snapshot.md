@@ -20,7 +20,7 @@ The Go types are in [`pkg/snapshot`](../pkg/snapshot). The design is in [proposa
 | `commit`, `dirty` | The Git commit that buildx recorded for the build context's work tree, if any, and whether buildx recorded it as dirty. buildx checks only when `BUILDX_GIT_CHECK_DIRTY` is set and never records a clean tree, so `dirty` missing does not mean clean. |
 | `sourceDateEpoch` | The `SOURCE_DATE_EPOCH` build argument, when it is a number. |
 
-Each step holds its operation type, what it loads when it is a source step, the Dockerfile instruction it comes from and its line numbers, its inputs, its environment, its fingerprints, whether it was withheld, whether it descends from a local build context, a Git repository or an HTTP download, and the paths that a `COPY` or `ADD` copies from a local build context, and the sources mounted into `RUN` steps from one, by a bind mount or a cache mount with `from=`. A secret, SSH or tmpfs mount reads no source, and a mount of a type that BuildKit v0.34.0 does not name withholds its step. BuildKit's cache key covers the content of those paths. Each local build context holds its name, the steps that load it, its directory in the Git work tree and its `.dockerignore` patterns. Steps that load equal contexts share one, so a long pattern list is stored once.
+Each step holds its operation type, what it loads when it is a source step, what a download fetched, the Dockerfile instruction it comes from and its line numbers, its inputs, its environment, its fingerprints, whether it was withheld, whether it descends from a local build context, a Git repository or an HTTP download, and the paths that a `COPY` or `ADD` copies from a local build context, and the sources mounted into `RUN` steps from one, by a bind mount or a cache mount with `from=`. A secret, SSH or tmpfs mount reads no source, and a mount of a type that BuildKit v0.34.0 does not name withholds its step. BuildKit's cache key covers the content of those paths. Each local build context holds its name, the steps that load it, its directory in the Git work tree and its `.dockerignore` patterns. Steps that load equal contexts share one, so a long pattern list is stored once.
 
 Step names are not kept, because BuildKit expands build argument values into them.
 
@@ -28,9 +28,10 @@ The cached flag, the lost hit, the times and the kind are on `vertices[]`, and a
 
 ## Field Reference
 
-All names are as in the JSON. A field left out means `false`, zero or empty, with two exceptions:
+All names are as in the JSON. A field left out means `false`, zero or empty, with three exceptions:
 
 - `sourceDateEpoch` left out means that `SOURCE_DATE_EPOCH` was not set to a number, and 0 is a value.
+- `material` left out of a `git` or `http` step means that it is unknown, so it is never evidence that the download changed or did not.
 - `noCache` left out means that the build was not asked to skip the cache. `noCache` with an empty `stages` list means every stage, as `--no-cache` asks.
 
 A step's `vertex` and `environment` are always written, because 0 is an index and -1 means none.
@@ -40,7 +41,7 @@ A step's `vertex` and `environment` are always written, because 0 is an index an
 | `schemaVersion`, `fingerprintVersion` | Integer, 1 |
 | `provenance` | `read`, `missing`, `unsupported` or `no-steps` |
 | `platforms[]` | `platform` (string), `withheld`, `steps[]`, `environments[][]`, `contexts[]` |
-| `platforms[].steps[]` | `op`, `sourceKind`, `text`, `lines` (`start`, `end`), `vertex`, `inputs[]`, `environment`, `fingerprints` (`command`, `other`, `ancestor`), `withheld`, `withheldAncestor`, `fromLocalContext`, `fromGit`, `fromHTTP`, `sources[]` (`context`, `path`) |
+| `platforms[].steps[]` | `op`, `sourceKind`, `material`, `text`, `lines` (`start`, `end`), `vertex`, `inputs[]`, `environment`, `fingerprints` (`command`, `other`, `ancestor`), `withheld`, `withheldAncestor`, `fromLocalContext`, `fromGit`, `fromHTTP`, `sources[]` (`context`, `path`) |
 | `platforms[].environments[][]` | `name`, `value` (fingerprint), `withheld`, sorted by name |
 | `platforms[].contexts[]` | `name`, `steps[]`, `dir`, `ignorePatterns[]`, `withheld` |
 | `vertices[]` | `kind`, `cached`, `lostHit`, `errored`, `started`, `completed` |
@@ -52,6 +53,9 @@ Values:
 
 - `op`: `exec`, `file`, `source`, `build`, `merge`, `diff`, `none` (a step with no operation, such as the final one) or `unknown`.
 - `sourceKind`, on source steps only: `local` (a build context), `git`, `http`, `image` (from a registry or an OCI layout) or `other`. BuildKit never reports a cache hit for an image source, because it resolves the image again on every build.
+- `material`, on `git` and `http` steps only: a fingerprint of the file's digest, or of the commit, or of the tag object when the ref is an annotated tag, as BuildKit recorded it. No other fingerprint covers it. The digest of an image is in its step's own fingerprints, because the Dockerfile frontend writes it into the step.
+  - It is left out when the record does not settle it, as when two downloads of one URL differ in their login or headers, which BuildKit records as one.
+  - It is not BuildKit's cache key. Another commit does not mean that the files a later step reads changed, and an equal file can miss the cache when its `Last-Modified` time changed.
 - Vertex `kind`: `step`, `internal`, `cache-import` or `cache-export`.
 - Cache `type`: `local`, `registry`, `gha`, `s3`, `azblob` or `unknown`.
 - A fingerprint is 64 lower-case hexadecimal digits.
@@ -65,7 +69,7 @@ These are kept as text, after redaction: Dockerfile instructions, platform names
 
 All of that text comes from a build record, which the author of a pull request controls. Anything that shows it, such as a report or a pull request comment, must escape every text field for where it goes. A source path is relative to its build context, and a directory to the root of the Git work tree. Treat both as untrusted: check that each stays local, as Go's `filepath.IsLocal` does, and open it only within its root, as through an `os.Root`. A source path or directory that is not a clean relative path, or that holds a backslash, a colon, a character that is not graphic or a name that Windows reserves, such as `NUL` or `com1.txt`, is left out, and a step that loses a source path this way is withheld. buildx records the directory with the path separator of the system it runs on, so a record made on Windows has no `dir`.
 
-Everything else that a step depends on is kept only as a fingerprint: a SHA-256 hash over a fixed prefix and the value. That covers each command, each environment variable's value, each build argument's value and every other field of a step's definition, including the order of its environment variables, which BuildKit's cache key holds. A fingerprint shows that a value changed without showing the value. It does not protect a value that can be guessed, such as a short password or a word: anyone can hash guesses with the same prefix and compare.
+Everything else that a step depends on is kept only as a fingerprint: a SHA-256 hash over a fixed prefix and the value. That covers each command, each environment variable's value, each build argument's value, the digest of each file or commit that a step fetched, and every other field of a step's definition, including the order of its environment variables, which BuildKit's cache key holds. A fingerprint shows that a value changed without showing the value. It does not protect a value that can be guessed, such as a short password or a word, or a small file whose content is easy to predict, even one behind a login: anyone can hash guesses with the same prefix and compare.
 
 ## What Redaction Removes
 
@@ -93,7 +97,6 @@ Redaction cannot recognize every credential. A token used alone as the user name
 
 Proposal 002 lists more than schema version 1 holds. Not yet kept:
 
-- materials: the digests of base images, remote `ADD` sources and Git sources;
 - the class of error of a cache import that failed (only whether it failed);
 - builder versions. The record does not hold BuildKit's: min-mode provenance leaves the builder ID empty, and the history record names no version. Only the trace has it, as `buildkit/v0.34` without the patch number, in the user agent of the HTTP requests BuildKit made. The provenance does name the Dockerfile frontend's version (`dockerfileVersion`);
 - the CI event and its cache mode;
