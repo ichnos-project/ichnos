@@ -187,7 +187,7 @@ The explanation follows the shape of BuildBuddy's `bb explain`: each step is bas
 2. **Align steps** between the base and pull request builds, one platform at a time, by Dockerfile text and operation type, in Dockerfile order. A platform in only one build is reported as not compared. Text that appears once in both builds anchors the match, and the longest run of anchors in the same order is kept. An anchor left out of that run moved, and stays paired with its base step. Between anchors, equal lines at each end match, and the remaining lines pair in order with lines of the same instruction keyword as modified steps. A line still without a partner is PR-only or base-only.
 3. **Mark expected misses.** A miss is expected when any field of the step's definition or its materials changed, when the step is PR-only, when its ancestor fingerprint changed, when a `COPY` or `ADD` source, or a source mounted into a `RUN` step, appears in the diff between the two built commits (after `.dockerignore` for a local context: the [scenario lab](../../lab/README.md#cache-behavior) found that BuildKit applies none to a Git context) or has a changed content fingerprint, when the changed `.dockerignore` patterns can affect its sources, or when it descends from another expected miss. Paths match using the build context directory and BuildKit's wildcard rules.
 4. **Report the first miss that nothing explains**, and fold the misses that cascade from it into one line. An image source never reports a hit, so an unchanged one is not a miss.
-5. **Classify the cause**, using the first row that matches:
+5. **Classify the cause.** A miss that descends from another miss, expected or not, is `earlier-miss`. An expected miss that does not is `input-changed`, with what changed. For any other miss, use the first row that matches:
 
 | Evidence | Cause |
 |---|---|
@@ -238,7 +238,7 @@ Each finding carries the rule ID, a message, a location when known, its evidence
 |---|---|---|
 | Configuration | `apiVersion` `ichnos/v1alpha1`, then `v1beta1`, then `v1` | Deprecate in release N with a warning; remove no earlier than N+2 or 6 months, whichever is later. Older versions are converted to the internal type. |
 | `snapshot.json` | Integer `schemaVersion` | Readers accept the current and the previous version, because baselines outlive the release that wrote them. |
-| `report.json` | Integer `schemaVersion` and a `$schema` URL | The publish job accepts only versions it knows. |
+| `report.json` | Integer `schemaVersion`, and a `$schema` URL once its JSON Schema exists | The publish job accepts only versions it knows. |
 | Rule IDs | Permanent | A renamed rule keeps its old ID as an alias. |
 
 Configuration is decoded strictly: unknown keys are errors. JSON Schemas are generated from the Go types and committed.
@@ -360,3 +360,4 @@ Ichnos holds the records it compares in memory. Parsers enforce size limits on r
 - 2026-10-28: proposal opened
 - 2026-11-02: replaced the digest rule with a comparison of step definitions, after the scenario lab disproved it
 - 2026-11-05: moved the cached flag, lost hit, times and kind from steps to vertices, and added sources mounted into `RUN` steps, to match snapshot schema 1
+- 2026-12-25: added the causes `input-changed` and `earlier-miss` for the report
