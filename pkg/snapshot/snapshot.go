@@ -161,9 +161,10 @@ type Step struct {
 	// descends from.
 	Fingerprints Fingerprints `json:"fingerprints"`
 	// Withheld is true when an input of the step was withheld: a variable
-	// whose name looks like a credential, a value that redaction changed, or
-	// a mount of a type that Ichnos does not know. A comparison cannot tell
-	// whether such an input changed.
+	// whose name looks like a credential, a value that redaction changed, a
+	// mount of a type that Ichnos does not know, or an image that the build
+	// names without its digest. A comparison cannot tell whether such an
+	// input changed.
 	Withheld bool `json:"withheld,omitzero"`
 	// WithheldAncestor is true when the step, or a step it descends from,
 	// was withheld, so its ancestor fingerprint cannot show whether that
@@ -234,8 +235,8 @@ const (
 	// SourceHTTP is a file that ADD downloads from an HTTP or HTTPS URL.
 	SourceHTTP SourceKind = "http"
 	// SourceImage is an image from a registry or an OCI layout. BuildKit
-	// never reports a cache hit for one: it resolves the image again on
-	// every build.
+	// resolves it again on every build, and reports a cache hit for one only
+	// when the builder still holds the image.
 	SourceImage SourceKind = "image"
 	// SourceOther is a source of any other kind.
 	SourceOther SourceKind = "other"

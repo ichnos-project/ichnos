@@ -185,6 +185,7 @@ func TestDerivedFingerprintsArePinned(t *testing.T) {
 		"local.followpaths": `["app.txt"]`, "local.excludepatterns": `["*.log"]`, "local.sharedkeyhint": "context",
 	}))
 	gitOp := string(sourceStep(t, "git://github.com/ichnos-project/lab#main:app", map[string]string{"git.fullurl": "https://github.com/ichnos-project/lab.git"}))
+	tagOnly := `{"Op":{"source":{"identifier":"docker-image://docker.io/library/alpine:3.22"}},"platform":{"OS":"linux","Architecture":"amd64"}}`
 	cleared := mustReadOp(t, execStep(t, func(_, e, _ map[string]any) {
 		e["mounts"] = []any{map[string]any{"dest": "/root/.cache", "mountType": 3, "cacheOpt": map[string]any{"ID": "pip"}}}
 	}))
@@ -192,8 +193,9 @@ func TestDerivedFingerprintsArePinned(t *testing.T) {
 		got  snapshot.Fingerprint
 		want string
 	}{
-		"ancestor with two inputs and an output index": {ancestor(redStep(imageOp), redStep(runOp("a"), in(0)),
+		"ancestor with two inputs and an output index": {ancestor(redStep(tagOnly), redStep(runOp("a"), in(0)),
 			redStep(`{"Op":{"merge":{"inputs":[{"input":0},{"input":1}]}}}`, in(1), stepInput{step: 0, output: 1})), "464fa015665a0d0d819dddccfbb2ecd4d99d4855a630dec4a424751b4528f3a0"},
+		"image with a digest":              {mustReadOp(t, jsontext.Value(imageOp)).command, "4393e5f589641932a5d58fe42427a2605d411ef2e222ba01c0f94516f1aceffc"},
 		"build argument":                   {h.buildArg(buildArg{name: "MODE", value: "fast"}).Value, "93f5db5360adc17bc32af21b424eb45f41f7069b8005d660e53c2893ac9fcbd5"},
 		"variable set twice":               {envValue("A=1", "A=2"), "5fe2458ecae04a3204ed63f9c04da1ff89256fe5e6a29042c857a10cd81b7dcc"},
 		"variable with no =":               {envValue("A"), "06f39c104ef817550268649a2bab69d127666f7f65df03975eb7d62b6d36e950"},
@@ -565,9 +567,11 @@ func TestReadOpSources(t *testing.T) {
 	gitStep := func(identifier string, attrs map[string]string) opFacts {
 		return mustReadOp(t, sourceStep(t, identifier, attrs))
 	}
+	zeros := strings.Repeat("0", 64)
 	image := func(attrs map[string]string) opFacts {
-		return mustReadOp(t, sourceStep(t, "docker-image://docker.io/library/alpine:3.22@sha256:"+strings.Repeat("0", 64), attrs))
+		return mustReadOp(t, sourceStep(t, "docker-image://docker.io/library/alpine:3.22@sha256:"+zeros, attrs))
 	}
+	named := func(identifier string) opFacts { return mustReadOp(t, sourceStep(t, identifier, nil)) }
 	const repo = "git://github.com/ichnos-project/lab"
 	gitBase := gitStep(repo+"#main:app", map[string]string{"git.fullurl": "https://github.com/ichnos-project/lab.git", "git.checksum": "abc"})
 	tests := []struct {
@@ -593,6 +597,18 @@ func TestReadOpSources(t *testing.T) {
 		{"image resolve mode", image(nil), image(map[string]string{"image.resolvemode": "pull"}), false, false},
 		{"image record type", image(nil), image(map[string]string{"image.recordtype": "internal"}), false, false},
 		{"image checksum", image(nil), image(map[string]string{"image.checksum": "sha256:" + strings.Repeat("a", 64)}), false, false},
+		{"image pinned in the Dockerfile", image(nil), named("docker-image://docker.io/library/alpine@sha256:" + zeros), false, false},
+		{"image from a mirror", image(nil), named("docker-image://mirror.example/alpine:3.22@sha256:" + zeros), false, false},
+		{"image digest", image(nil), named("docker-image://docker.io/library/alpine:3.22@sha256:" + strings.Repeat("1", 64)), true, true},
+		{"image tag without a digest", named("docker-image://docker.io/library/alpine:3.22"), named("docker-image://docker.io/library/alpine:3.23"), true, true},
+		{"image digest in a fragment", named("docker-image://a.example/x:1#@sha256:" + zeros), named("docker-image://b.example/x:2#@sha256:" + zeros), true, true},
+		{"image digest in a query", named("docker-image://a.example/x:1?@sha256:" + zeros), named("docker-image://b.example/x:2?@sha256:" + zeros), true, true},
+		{"OCI layout name", named("oci-layout://a/x@sha256:" + zeros), named("oci-layout://b/y@sha256:" + zeros), false, false},
+		{
+			"OCI layout layer limit", named("oci-layout://a/x@sha256:" + zeros),
+			mustReadOp(t, sourceStep(t, "oci-layout://a/x@sha256:"+zeros, map[string]string{"oci.layerlimit": "1"})), true, true,
+		},
+		{"image with a malformed digest", named("docker-image://a.example/x@sha256:abc"), named("docker-image://b.example/x@sha256:abc"), true, true},
 		{"image layer limit", image(nil), image(map[string]string{"image.layerlimit": "1"}), true, true},
 		{
 			"OCI layout session and store", mustReadOp(t, sourceStep(t, "oci-layout://store/alpine@sha256:abc", map[string]string{"oci.session": "a", "oci.store": "b"})),
@@ -984,4 +1000,20 @@ func FuzzReadOp(f *testing.F) {
 			t.Fatalf("readOp() of %s changed when its members were reordered", op)
 		}
 	})
+}
+
+func TestUnpinnedImageIsWithheld(t *testing.T) {
+	digest := "@sha256:" + strings.Repeat("0", 64)
+	for identifier, want := range map[string]bool{
+		"docker-image://docker.io/library/alpine:3.22":            true,
+		"docker-image://docker.io/library/alpine:3.22@sha256:abc": true,
+		"docker-image://docker.io/library/alpine:3.22#" + digest:  true,
+		"docker-image://docker.io/library/alpine:3.22" + digest:   false,
+		"oci-layout://store/alpine" + digest:                      false,
+		"https://files.example/a.tgz":                             false,
+	} {
+		if got := mustReadOp(t, sourceStep(t, identifier, nil)).withheld; got != want {
+			t.Errorf("withheld of %s = %v, want %v", identifier, got, want)
+		}
+	}
 }

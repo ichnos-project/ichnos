@@ -485,7 +485,7 @@ func redStep(op string, inputs ...stepInput) redactedStep {
 func in(i int) stepInput { return stepInput{step: i} }
 
 const (
-	imageOp   = `{"Op":{"source":{"identifier":"docker-image://docker.io/library/alpine:3.22"}},"platform":{"OS":"linux","Architecture":"amd64"}}`
+	imageOp   = `{"Op":{"source":{"identifier":"docker-image://docker.io/library/alpine:3.22@sha256:0000000000000000000000000000000000000000000000000000000000000000"}},"platform":{"OS":"linux","Architecture":"amd64"}}`
 	contextOp = `{"Op":{"source":{"identifier":"local://context","attrs":{"local.followpaths":"[\"a\"]","local.excludepatterns":"[\"*.log\"]"}}}}`
 	copyOp    = `{"Op":{"file":{"actions":[{"Action":{"copy":{"src":"/a","dest":"/"}},"input":0,"output":0,"secondaryInput":1}]}}}`
 )

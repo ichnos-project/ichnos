@@ -446,7 +446,8 @@ type opFacts struct {
 	envKey snapshot.Fingerprint
 	source snapshot.SourceKind
 	// withheld is set when the definition holds something whose effect on
-	// the cache key Ichnos cannot tell, such as a mount of an unknown type.
+	// the cache key Ichnos cannot tell: a mount of an unknown type, or an
+	// image with no digest, whose tag can give another image in each build.
 	withheld bool
 	// localName is the name of a local build context, and excludePatterns
 	// its local.excludepatterns attribute, when hasPatterns is set.
@@ -1162,12 +1163,13 @@ type attrsHash struct {
 // source reads a source operation in one pass, and computes both of its
 // command fingerprints.
 //
-// The command covers the whole operation, except an image's attributes that
-// are not in BuildKit's cache key for it, which is the resolved manifest's
-// digest, the platform and the layer limit (mainManifestKey and
-// puller.CacheKey in source/containerimage/pull.go at v0.34.0): the resolve
-// mode, the record type and the checksum, which only checks the digest, and
-// an OCI layout's session and store.
+// The command covers the whole operation, except what BuildKit leaves out of
+// its cache key for an image. The key is the resolved manifest's digest, the
+// platform and the layer limit (mainManifestKey and puller.CacheKey in
+// source/containerimage/pull.go at v0.34.0). So the command leaves out the
+// name of an image whose identifier holds its digest, the resolve mode, the
+// record type, the checksum, which only checks the digest, and an OCI
+// layout's session and store.
 //
 // For the ancestor fingerprint, a local build context also leaves out the
 // paths and patterns it sends, because a change to either would otherwise
@@ -1210,6 +1212,12 @@ func (r *stepReader) source() (snapshot.Fingerprint, uint8, error) {
 	switch kind {
 	case snapshot.SourceImage:
 		commandAttrs, contextAttrs = attrs.withoutImage, attrs.withoutImage
+		if digest, ok := imageDigest(identifier); ok {
+			id = r.h.sum(tagString, []byte(digest))
+			contextID = id
+		} else {
+			r.facts.withheld = true
+		}
 	case snapshot.SourceLocal:
 		contextAttrs = attrs.withoutLocal
 	case snapshot.SourceGit:
@@ -1310,6 +1318,20 @@ func classifySource(identifier string) (snapshot.SourceKind, string) {
 		return snapshot.SourceImage, ""
 	}
 	return snapshot.SourceOther, ""
+}
+
+// imageDigest returns the digest that an image's identifier is pinned to, as
+// "@sha256:<hex>". The Dockerfile frontend pins the image of each FROM, but not
+// one that --build-context names (frontend/dockerui/namedcontext.go).
+func imageDigest(identifier string) (string, bool) {
+	i := strings.LastIndexByte(identifier, '@')
+	// BuildKit parses the name as a URL and ignores its query and fragment, so
+	// a digest in one of them pins nothing.
+	if i < 0 || strings.ContainsAny(identifier, "?#") {
+		return "", false
+	}
+	hex, ok := strings.CutPrefix(identifier[i+1:], "sha256:")
+	return identifier[i:], ok && isSHA256Hex(hex)
 }
 
 // withoutGitRef returns a Git source identifier, git://host/path#ref:subdir,
