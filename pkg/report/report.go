@@ -1,0 +1,207 @@
+// Package report is the model of a comparison of two builds: which steps of a
+// pull request's build missed the cache, and why.
+//
+// Its JSON form is a versioned contract, described in docs/report.md. The Go
+// API is unstable until Ichnos v1.0.
+//
+// Step.Text, Platform.Platform, Report.NotCompared, Cache.NoCacheStages and
+// Change.Name come from the build records, which the author of a pull request
+// controls. A renderer must escape each of them for where it writes them.
+//
+// Nothing reads a stored report yet, and decoding an untrusted one with
+// encoding/json is not safe: it checks no version, enum value or list length.
+package report
+
+import "github.com/ichnos-project/ichnos/pkg/snapshot"
+
+// SchemaVersion is the version of the JSON form of a Report that this package
+// describes. It changes with any change to that form, as a field added,
+// removed, renamed or retyped, or a new enum value.
+const SchemaVersion = 1
+
+// Report is the comparison of a pull request's build with its base build. Its
+// lists are empty, never nil, when they hold nothing.
+type Report struct {
+	SchemaVersion int `json:"schemaVersion"`
+	// Status says whether the builds were compared. Unless it is
+	// StatusCompared, an empty Platforms does not mean that nothing missed.
+	Status Status `json:"status"`
+	// BaseProvenance and PRProvenance say why a build has no steps to compare,
+	// for StatusBaseNoSteps and StatusPRNoSteps.
+	BaseProvenance snapshot.ProvenanceState `json:"baseProvenance"`
+	PRProvenance   snapshot.ProvenanceState `json:"prProvenance"`
+	Cache          Cache                    `json:"cache"`
+	// Platforms are the platforms that both builds have, sorted by platform.
+	Platforms []Platform `json:"platforms"`
+	// NotCompared are the platforms that only one of the builds has, sorted.
+	NotCompared []string `json:"notCompared"`
+}
+
+// Status says whether two builds were compared, and if not, why.
+type Status string
+
+// The outcomes of asking to compare two builds.
+const (
+	StatusCompared Status = "compared"
+	// StatusBaseNoSteps and StatusPRNoSteps mean that Ichnos read no step
+	// definitions from the record of the base build, or of the pull request's.
+	// StatusBaseNoSteps comes first when both have none.
+	StatusBaseNoSteps Status = "base-no-steps"
+	StatusPRNoSteps   Status = "pr-no-steps"
+	// StatusFingerprintVersions means that different versions of Ichnos made
+	// the two snapshots, so every step would look changed.
+	StatusFingerprintVersions Status = "fingerprint-versions-differ"
+	StatusNoCommonPlatform    Status = "no-common-platform"
+)
+
+// Cache says whether the pull request's build received a cache.
+type Cache struct {
+	State CacheState `json:"state"`
+	// Imports are the caches that the build was asked to import.
+	Imports []snapshot.CacheType `json:"imports"`
+	// FailedImports is how many of the imports reported an error. BuildKit
+	// does not say which.
+	FailedImports int `json:"failedImports"`
+	// NoCache is true when the build was asked not to use the cache for any
+	// stage, as --no-cache asks.
+	NoCache bool `json:"noCache"`
+	// NoCacheStages are the stages that --no-cache-filter named.
+	NoCacheStages []string `json:"noCacheStages"`
+	// ImportMillis and ExportMillis are how long at least one cache import, or
+	// export, was running. Time when several ran counts once.
+	ImportMillis int64 `json:"importMillis"`
+	ExportMillis int64 `json:"exportMillis"`
+}
+
+// CacheState says whether a cache arrived.
+type CacheState string
+
+const (
+	// CacheUsed means that at least one step used the cache.
+	CacheUsed CacheState = "used"
+	// CacheNoImport means that no step used the cache and the record shows no
+	// import. An import of an empty local cache leaves no trace in a record.
+	CacheNoImport CacheState = "no-import"
+	// CacheAllFailed means that no step used the cache and every import
+	// reported an error.
+	CacheAllFailed CacheState = "all-imports-failed"
+	// CacheNotUsed means that an import worked and no step used it.
+	CacheNotUsed CacheState = "not-used"
+)
+
+// Platform is the comparison for one target platform.
+type Platform struct {
+	Platform string `json:"platform"`
+	// Hits is how many steps used the cache.
+	Hits int `json:"hits"`
+	// Misses are the steps that did not, in Dockerfile order. A step that
+	// loads a source, as a FROM line does, is never one.
+	Misses []Miss `json:"misses"`
+}
+
+// Miss is a step that did not use the cache.
+type Miss struct {
+	Step  Step  `json:"step"`
+	Cause Cause `json:"cause"`
+	// Follows is the index in Platform.Misses of the first miss that the step
+	// descends from, in Dockerfile order, when Cause is CauseEarlierMiss, and -1
+	// otherwise.
+	Follows int `json:"follows"`
+	// Changes are the inputs that the records show changed. A step whose
+	// cause is CauseEarlierMiss can have changes of its own.
+	Changes []Change `json:"changes"`
+	// Possible are the causes that the records cannot tell apart, when Cause
+	// is CauseUnknown.
+	Possible []Possible `json:"possible"`
+	// Millis is how long the step ran, or 0 when the record does not say.
+	// Steps can run at the same time, and platforms can share a step, which is
+	// then a miss of each, so a sum can be longer than the build.
+	Millis int64 `json:"millis"`
+}
+
+// Step is a step as its Dockerfile has it.
+type Step struct {
+	// Text is the instruction, with credentials removed.
+	Text string `json:"text"`
+	// Lines are the lines that Text spans, in the Dockerfile of the build that
+	// the step belongs to.
+	Lines snapshot.Lines `json:"lines"`
+}
+
+// Cause is why a step missed the cache.
+type Cause string
+
+const (
+	// CauseInputChanged means that an input of the step, or of a step before
+	// it that is not a miss itself, changed.
+	CauseInputChanged Cause = "input-changed"
+	// CauseEarlierMiss means that the step descends from another miss.
+	CauseEarlierMiss Cause = "earlier-miss"
+	// CauseNoCache means that the build was asked not to use the cache.
+	CauseNoCache Cause = "no-cache"
+	// CauseEvicted means that the step was in the cache, but its result could
+	// not be loaded.
+	CauseEvicted Cause = "evicted"
+	// CauseNoCacheImport means that the build imported no cache.
+	CauseNoCacheImport Cause = "no-cache-import"
+	// CauseCacheImportFailed means that every cache import failed.
+	CauseCacheImportFailed Cause = "cache-import-failed"
+	// CauseCacheNotUsed means that a cache was imported and no step used it.
+	CauseCacheNotUsed Cause = "cache-not-used"
+	// CauseIncompleteCache means that nothing about the step changed, and the
+	// cache did not hold it.
+	CauseIncompleteCache Cause = "incomplete-cache"
+	// CauseUnknown means that the records hold too little to tell.
+	CauseUnknown Cause = "unknown"
+)
+
+// Change is one input that differs between the two builds.
+type Change struct {
+	Kind ChangeKind `json:"kind"`
+	// Name is the variable's name for ChangeEnvironment, and empty otherwise.
+	Name string `json:"name,omitempty"`
+	// Step is the step that changed: the one that missed, or one before it. It
+	// is a step of the base build for ChangeRemoved, and of the pull request's
+	// build otherwise.
+	Step Step `json:"step"`
+}
+
+// ChangeKind is what changed.
+type ChangeKind string
+
+// The kinds of change. The first four are about the Dockerfile line itself.
+const (
+	ChangeInstruction ChangeKind = "instruction"
+	ChangeAdded       ChangeKind = "added"
+	ChangeRemoved     ChangeKind = "removed"
+	ChangeMoved       ChangeKind = "moved"
+	// ChangeBaseImage is the image that a FROM line loads. It can change when
+	// the line does not, as with a build argument in its name.
+	ChangeBaseImage ChangeKind = "base-image"
+	// ChangeEnvironment is a variable that was added, removed or given another
+	// value, by an ENV or ARG line or by a build argument.
+	ChangeEnvironment ChangeKind = "environment"
+	// ChangeRemoteSource is the content of a remote ADD or a Git source.
+	ChangeRemoteSource ChangeKind = "remote-source"
+	// ChangeOther is another field of the step, such as its user or a mount. A
+	// snapshot does not say which.
+	ChangeOther ChangeKind = "other-field"
+)
+
+// Possible is a cause that the records can neither show nor rule out.
+type Possible string
+
+// The causes that can be left when a step's cause is CauseUnknown.
+const (
+	// PossibleSourceContent is a file that the step copies or mounts.
+	PossibleSourceContent Possible = "source-content"
+	// PossibleIgnorePatterns is a .dockerignore file, which did change.
+	PossibleIgnorePatterns Possible = "ignore-patterns"
+	PossibleRemoteSource   Possible = "remote-source"
+	// PossibleNoCacheFilter is a --no-cache-filter that may cover the step. A
+	// snapshot does not say which stage a step is in.
+	PossibleNoCacheFilter Possible = "no-cache-filter"
+	// PossibleWithheldInput is an input that redaction removed.
+	PossibleWithheldInput   Possible = "withheld-input"
+	PossibleIncompleteCache Possible = "incomplete-cache"
+)
