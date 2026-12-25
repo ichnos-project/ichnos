@@ -55,6 +55,8 @@ A date is when the decision was made or first written down. To change a decision
 | 2026-11-04 | Redact before anything is stored or hashed, and withhold a value when unsure ([#26](https://github.com/ichnos-project/ichnos/pull/26)) | Build records can hold credentials, and Ichnos posts on public pull requests | Redacting only what is shown |
 | 2026-11-06 | Remove 8-byte fragments of a known credential too, and accept the extra redaction ([#37](https://github.com/ichnos-project/ichnos/pull/37)) | A Dockerfile can cut a credential into parts, and a leak is worse than a withheld step | Removing only whole values |
 | 2026-11-06 | Report a step with a withheld input as unknown, never as changed ([#37](https://github.com/ichnos-project/ichnos/pull/37)) | Ichnos cannot tell whether a removed value changed | Counting it as a change |
+| 2026-12-25 | Release with GoReleaser from a maintainer's signed tag, and publish through a draft after an approval, with the signing key pinned in the workflow | A published release cannot be changed, and GitHub marks a tag as verified for any user's own key | A release bot, whose tags do not start a workflow without a personal access token, or trusting GitHub's verified mark |
+| 2026-12-25 | Keep each version's changes in its GitHub release notes only, with `CHANGELOG.md` pointing to them | The release workflow writes the notes from pull request titles, and a second copy would need a pull request for every release | A generated `CHANGELOG.md` |
 
 ### Contracts
 

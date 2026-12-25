@@ -1,7 +1,5 @@
 # Changelog
 
-All notable changes to Ichnos are documented in this file. From the first release, it is generated from [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) pull request titles, and each release is described in its [GitHub release notes](https://github.com/ichnos-project/ichnos/releases). Ichnos follows [Semantic Versioning](https://semver.org/); see [RELEASES.md](RELEASES.md).
-
-## Unreleased
+The changes in each version of Ichnos are in its [GitHub release notes](https://github.com/ichnos-project/ichnos/releases), which are generated from pull request titles. Ichnos follows [Semantic Versioning](https://semver.org/); see [RELEASES.md](RELEASES.md).
 
 No release has been published yet.

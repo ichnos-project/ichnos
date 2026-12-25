@@ -47,20 +47,49 @@ Until v1.0, Ichnos maintains support for the most recent minor release only. The
 
 Each release includes:
 
-* Source code archives (tar.gz, zip)
-* Container images published to `ghcr.io/ichnos-project/ichnos`
-* Binary releases for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64 and windows/arm64
-* Checksums file (SHA256)
-* [Sigstore](https://www.sigstore.dev/) signatures, SLSA provenance and a Software Bill of Materials (SBOM)
+* Binary archives for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64 and windows/arm64: `zip` for Windows, `tar.gz` for the others
+* A Software Bill of Materials (SBOM) in SPDX format for each archive
+* `checksums.txt`, with the SHA-256 checksum of every archive and SBOM
+* `checksums.txt.sigstore.json`, a [Sigstore](https://www.sigstore.dev/) signature of `checksums.txt`
+* SLSA build provenance for every archive and SBOM, stored as a GitHub artifact attestation
+* Source code archives (tar.gz, zip), which GitHub generates and the checksums do not cover
 
-Releases are published as immutable GitHub releases.
+Releases are published as immutable GitHub releases. Container images are not published yet: they are planned for v0.2, with the GitHub Action.
+
+### Verifying a Release
+
+Check that the release workflow built an archive from the tag, for example v0.1.0:
+
+```sh
+gh attestation verify ichnos_0.1.0_linux_amd64.tar.gz \
+  --repo ichnos-project/ichnos \
+  --signer-workflow ichnos-project/ichnos/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.1.0
+```
+
+Or check the signature of the checksums, then the archive:
+
+```sh
+cosign verify-blob checksums.txt \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity https://github.com/ichnos-project/ichnos/.github/workflows/release.yml@refs/tags/v0.1.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --check --ignore-missing checksums.txt
+```
 
 ## Creating a Release
 
-1. The changelog and release notes are generated from the Conventional Commit titles of merged pull requests, in a release pull request.
-2. A maintainer reviews and merges the release pull request, which creates a signed tag.
-3. The tag triggers the release workflow, which builds, signs and publishes every artifact.
-4. The release notes list every fixed vulnerability, with its CVE identifier where one exists.
+1. A maintainer signs an annotated tag on a commit of `main` and pushes it: `git tag -s v0.1.0-rc.1 -m v0.1.0-rc.1`, then `git push origin v0.1.0-rc.1`.
+2. The [release workflow](.github/workflows/release.yml) checks that the tag is signed with a maintainer's key and is on `main`, runs the tests, scans for known vulnerabilities and builds the command.
+3. A maintainer approves the run in the `release` environment.
+4. The workflow builds, signs and attests every artifact, attaches them to a draft release, checks that the draft holds exactly those files and publishes it. The release notes are generated from the Conventional Commit titles of the merged pull requests.
+5. A maintainer adds every fixed vulnerability to the release notes, with its CVE identifier where one exists.
+
+If a run fails before it publishes, fix the cause. Re-run it if the tag is still right; otherwise tag the next version. The assets and tag of a published release cannot be changed, and its tag name cannot be used again.
+
+A tag push runs the `release.yml` of the tagged commit, so the checks in that file cannot stop someone who can push tags. Rulesets that restrict who can create, move and delete `v*` tags, and a required reviewer on the `release` environment, are therefore required.
+
+A new maintainer's signing key is added to the release workflow in a pull request. Tags on a `release-x.y` branch are refused until the workflow allows that branch.
 
 ## Release Roles
 
