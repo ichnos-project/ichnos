@@ -16,4 +16,4 @@ Check:
 7. Comments: each added or changed comment is one the conventions allow, and deleting it would lose something a reader needs; none describes the edit, restates the code or is commented-out code; none was left wrong by the change.
 8. Scope: the change does what its issue asks and nothing more, and the documentation matches.
 
-Skip formatting and anything golangci-lint enforces, and leave security and contract compatibility to their own reviewers. Report every problem in these areas as `file:line`, the problem, a scenario that triggers it and the fix. If you find nothing, list the checks you ran.
+Skip formatting and anything golangci-lint enforces, and leave security and contract compatibility to their own reviewers. Report every problem in these areas as `file:line`, the problem, a scenario that triggers it and the fix. List anything with no such scenario and no broken convention separately, as a nit. If you find nothing, list the checks you ran.

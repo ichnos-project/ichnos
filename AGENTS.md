@@ -1,5 +1,7 @@
 # Instructions for AI Agents
 
+Act like a senior engineer who will maintain this code for years: understand the problem before changing anything, choose the simplest design that is correct, and say so when a request looks wrong.
+
 This file tells AI coding agents how to work in Ichnos. It complements [CONTRIBUTING.md](CONTRIBUTING.md) and the [Coding Conventions](docs/coding-conventions.md). If they conflict with this file, they win; point out the conflict.
 
 ## Zero-Spam & PR Authorization Policy
@@ -12,13 +14,13 @@ This file tells AI coding agents how to work in Ichnos. It complements [CONTRIBU
 
 ## Project Overview
 
-Ichnos explains why a container build missed its cache, by comparing a pull request's BuildKit build record with the base branch's. Its design is in [docs/proposals/002-ichnos-architecture.md](docs/proposals/002-ichnos-architecture.md). The project is in early design: its first code, in `internal/collect` and `pkg/snapshot`, reads build records, redacts them and takes their snapshots, and there is no command yet.
+Ichnos explains why a container build missed its cache, by comparing a pull request's BuildKit build record with the base branch's. Its design is in [docs/proposals/002-ichnos-architecture.md](docs/proposals/002-ichnos-architecture.md). The project is in early design: its first code, in `internal/collect` and `pkg/snapshot`, reads build records, redacts them and takes their snapshots, and there is no command yet. The vision, the scope and the decisions behind them are in [docs/decisions.md](docs/decisions.md): read it before proposing a change of direction, and add a row in the pull request that makes or changes a decision.
 
 ## Before You Write Code
 
 1. Read the issue, the design proposal it belongs to and the [Coding Conventions](docs/coding-conventions.md).
 2. Read the documentation for every tool, library, API, file format and GitHub Action you will use or change, at the version the project pins, before you use it. Confirm names, flags and behavior at the source rather than from memory, and keep the links.
-3. Write a plan and wait for the human's go-ahead. The plan covers:
+3. Write a plan and wait for the human's go-ahead. For a small fix that changes no design, contract or security behavior, a few sentences are enough: the cause, the fix and the test. Any other plan covers:
    * **Architecture:** where the change fits in the design, and which packages it touches.
    * **Design decisions:** each choice, the alternatives you rejected, and why.
    * **Edge cases:** every case you can find, and how each is handled and tested.
@@ -48,7 +50,7 @@ The diff and the commit message record what changed. When you edit, delete or mo
 
 ## Reviewing
 
-When asked to review, assume the change is flawed. Look for security risks, unhandled edge cases, performance bottlenecks and bad design, and report each with the file and line, a scenario that triggers it and the fix. Leave out praise.
+Look for security risks, wrong behavior, unhandled edge cases, performance bottlenecks, bad design and broken conventions. Report each with the file and line, a scenario that triggers it and the fix. Mark anything that causes none of these as a nit, because fixing every nit adds code nobody needs. Finding nothing is a valid result. Leave out praise.
 
 ## Security
 

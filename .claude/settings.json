@@ -59,7 +59,12 @@
       "Edit(/artwork/**)",
       "Edit(/docs/images/banner-*.svg)",
       "Edit(/CHANGELOG.md)",
-      "Edit(/schemas/**)"
+      "Edit(/schemas/**)",
+      "Edit(/testdata/buildkit-*/**)",
+      "Bash(git clean *)",
+      "Bash(git reset *--hard*)",
+      "Bash(git stash drop *)",
+      "Bash(git stash clear *)"
     ]
   }
 }
