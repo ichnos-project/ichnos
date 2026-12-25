@@ -14,4 +14,4 @@ description: Reviews the current Ichnos change with the project's reviewer agent
 
    Give the agents the purpose, not your opinion of the code, so their review stays independent.
 4. Check every finding against the code. Drop the ones that are wrong.
-5. Report the confirmed findings grouped by file, most severe first, then each dropped finding with a one-line reason.
+5. Report the confirmed findings grouped by file, most severe first, then the nits in one short list, then each dropped finding with a one-line reason. A confirmed security finding is never a nit.
