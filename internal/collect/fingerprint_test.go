@@ -195,6 +195,7 @@ func TestDerivedFingerprintsArePinned(t *testing.T) {
 	}{
 		"ancestor with two inputs and an output index": {ancestor(redStep(tagOnly), redStep(runOp("a"), in(0)),
 			redStep(`{"Op":{"merge":{"inputs":[{"input":0},{"input":1}]}}}`, in(1), stepInput{step: 0, output: 1})), "464fa015665a0d0d819dddccfbb2ecd4d99d4855a630dec4a424751b4528f3a0"},
+		"paths of a mount":                 {h.readPaths([]readFact{{input: 1, src: "/sub"}}), "19c02e8fe675b15b873d24cfcdf0edcfa73c7ef8e5729e2930a8ec37cd756a42"},
 		"image with a digest":              {mustReadOp(t, jsontext.Value(imageOp)).command, "4393e5f589641932a5d58fe42427a2605d411ef2e222ba01c0f94516f1aceffc"},
 		"build argument":                   {h.buildArg(buildArg{name: "MODE", value: "fast"}).Value, "93f5db5360adc17bc32af21b424eb45f41f7069b8005d660e53c2893ac9fcbd5"},
 		"variable set twice":               {envValue("A=1", "A=2"), "5fe2458ecae04a3204ed63f9c04da1ff89256fe5e6a29042c857a10cd81b7dcc"},
@@ -336,6 +337,9 @@ func changedParts(h *hasher, a, b opFacts) []string {
 	if a.other != b.other {
 		out = append(out, "other")
 	}
+	if a.paths != b.paths {
+		out = append(out, "paths")
+	}
 	if h.self(a) != h.self(b) {
 		out = append(out, "self")
 	}
@@ -393,7 +397,7 @@ func TestReadOpExecParts(t *testing.T) {
 			e["mounts"] = []any{map[string]any{"dest": "/"}}
 		}, func(_, e, _ map[string]any) {
 			e["mounts"] = []any{map[string]any{"dest": "/", "selector": "/sub"}}
-		}, []string{"other", "self"}},
+		}, []string{"paths", "self"}},
 		{"cache ID from the target to another", cacheMount("/root/.cache", 0), cacheMount("pip", 0), []string{"other", "self"}},
 		{"cache ID from one name to another", cacheMount("pip", 0), cacheMount("npm", 0), nil},
 		{"cache ID with a namespace", cacheMount("a//root/.cache", 0), cacheMount("b//root/.cache", 0), []string{"other", "self"}},
@@ -408,6 +412,46 @@ func TestReadOpExecParts(t *testing.T) {
 				t.Errorf("changed fingerprints = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestReadOpCopyPaths(t *testing.T) {
+	step := func(src string, input int, chown string) opFacts {
+		return mustReadOp(t, jsontext.Value(fmt.Sprintf(
+			`{"Op":{"file":{"actions":[{"Action":{"copy":{"src":%q,"dest":"/app/","chownStr":%q}},"input":0,"secondaryInput":%d,"output":0}]}}}`, src, chown, input)))
+	}
+	base := step("/a/f", 1, "")
+	tests := []struct {
+		name string
+		b    opFacts
+		want []string
+	}{
+		{"same", step("/a/f", 1, ""), nil},
+		{"directory of the source", step("/b/f", 1, ""), []string{"paths", "self"}},
+		{"name of the source", step("/a/g", 1, ""), []string{"command", "paths", "self"}},
+		{"input that it reads", step("/a/f", 2, ""), []string{"command", "paths", "self"}},
+		{"owner", step("/a/f", 1, "app"), []string{"command", "self"}},
+	}
+	h := newHasher(defaultSnapshotLimits())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := changedParts(h, base, tt.b); !slices.Equal(got, tt.want) {
+				t.Errorf("changed fingerprints = %q, want %q", got, tt.want)
+			}
+		})
+	}
+	if base.withheld || !step("/a/f", -1, "").withheld {
+		t.Error("want a copy from no step withheld, and a copy from a step not")
+	}
+	if none := mustReadOp(t, jsontext.Value(`{"Op":{"file":{"actions":[{"Action":{"mkdir":{"path":"/x"}},"secondaryInput":-1}]}}}`)); !none.paths.IsZero() {
+		t.Errorf("paths of a step that reads none = %s, want zero", none.paths)
+	}
+	// Two paths must not read as two others with the same text.
+	two := func(a, b string) snapshot.Fingerprint {
+		return newHasher(defaultSnapshotLimits()).readPaths([]readFact{{input: 1, src: a}, {input: 1, src: b}})
+	}
+	if two("/ab", "/c") == two("/a", "b/c") {
+		t.Error("two lists of paths with the same joined text have the same fingerprint")
 	}
 }
 

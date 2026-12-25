@@ -299,6 +299,7 @@ func (b *platformBuilder) platform(ctx context.Context, rb redactedBuild) (snaps
 			Fingerprints: snapshot.Fingerprints{
 				Command: facts.command,
 				Other:   facts.other,
+				Paths:   facts.paths,
 			},
 		}
 		if st.lines != (lineRange{}) {
@@ -392,14 +393,17 @@ func (b *platformBuilder) environment(p *snapshot.Platform, envOf map[snapshot.F
 }
 
 // self returns the fingerprint of a step without its inputs: its command,
-// with the details of a build context left out, its other fields and the
-// key of its environment, which covers each variable's name and value
-// fingerprint, and only the name of a withheld variable.
+// with the details of a build context left out, its other fields, the paths it
+// reads and the key of its environment, which covers each variable's name and
+// value fingerprint, and only the name of a withheld variable.
 func (h *hasher) self(facts opFacts) snapshot.Fingerprint {
 	h.scrap = append(h.scrap[:0], facts.contextCommand[:]...)
 	h.scrap = append(h.scrap, facts.other[:]...)
 	if len(facts.env) > 0 {
 		h.scrap = append(h.scrap, facts.envKey[:]...)
+	}
+	if !facts.paths.IsZero() {
+		h.scrap = append(h.scrap, facts.paths[:]...)
 	}
 	return h.sum(tagSelf, h.scrap)
 }

@@ -259,6 +259,13 @@ type Fingerprints struct {
 	// Other identifies every other field, such as the user, the working
 	// directory, the mounts and the platform.
 	Other Fingerprint `json:"other"`
+	// Paths identifies the paths that the step reads from its inputs: the
+	// source of a COPY or ADD, and the source path of a mount. It is zero
+	// when the step reads none. BuildKit's cache key covers the content
+	// there, and of the path only the last element of a copied source, which
+	// Command holds, so a difference only in Paths does not prove that the
+	// step missed because of it.
+	Paths Fingerprint `json:"paths,omitzero"`
 	// Ancestor identifies the step together with every step it descends
 	// from, through its inputs. It leaves out the paths and patterns that a
 	// local build context sends, because a change to either would otherwise
