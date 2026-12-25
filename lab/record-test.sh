@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-script=lab/record.sh
+# shellcheck source=lab/record.sh
+. lab/record.sh
+# Clear the environment as a recording does, so the fixture commits below
+# cannot land in a repository that an inherited GIT_DIR names.
+[ "${1:-}" = --isolated ] || run_isolated "$0"
+
 control=testdata/buildkit-v0.34.0/control/pr.dockerbuild
 otlp=application/vnd.buildkit.otlp.json.v0
 manifest_hex=$(printf 'a%.0s' {1..64})
@@ -26,7 +31,6 @@ run_case() {
   set -e
 }
 
-# expect_pass runs a command in a subshell and fails if it stops.
 expect_pass() {
   run_case "$@"
   [ "$case_status" -eq 0 ] || fail "stopped: $*: $(cat "$top/stderr")"
@@ -102,7 +106,6 @@ builder_address() {
   allowed_addresses
 }
 
-# registry_answers_third answers with the status on the third request.
 registry_answers_third() {
   sleep() { :; }
   docker() {
@@ -125,14 +128,41 @@ registry_answers_otherwise() {
   wait_for_registry ichnos-lab-locked-registry 5002 401
 }
 
-top=$(mktemp -d "${TMPDIR:-/tmp}/record-test.XXXXXX")
+# docker_with_taken_name stands in for a daemon on which another container holds
+# the name ichnos-lab-registry.
+docker_with_taken_name() {
+  echo "$*" >>"$top/docker-calls"
+  [ "$1" = run ] || return 0
+  case "$*" in
+    *"--name ichnos-lab-registry "*) return 125 ;;
+  esac
+  while [ "$1" != --cidfile ]; do shift; done
+  printf 'id-of-%s' "$(basename "$2" .cid)" >"$2"
+}
+
+stopped_by_taken_name() {
+  work="$top/cleanup-work"
+  builder_network=container:planted
+  mkdir "$work"
+  # Docker leaves an empty file if it is killed before it creates the container.
+  : >"$work/$locked_registry.cid"
+  docker() { docker_with_taken_name "$@"; }
+  trap cleanup EXIT
+  start_container "$assets" "$busybox_image" httpd
+  start_container "$registry" "$registry_image"
+}
+
+cleanup_when_docker_fails() {
+  work="$top/cleanup-work"
+  mkdir "$work"
+  echo id >"$work/$assets.cid"
+  docker() { return 1; }
+  cleanup
+}
+
+top=$(mktemp -d /tmp/record-test.XXXXXX)
 trap 'rm -rf "$top"' EXIT
 
-# shellcheck source=lab/record.sh
-. "$script"
-# Clear the environment as a recording does, so the fixture commits below
-# cannot land in a repository that an inherited GIT_DIR names.
-isolate_environment
 work="$top/work"
 records="$top/records"
 out="$top/out"
@@ -171,36 +201,63 @@ expect_stop "" selected failed-cache-import
 expect_stop "" selected control
 expect_stop "nope is missing from the list of scenarios" selected nope
 
-# The environment: no variable of the user's reaches a command but PATH, HOME
-# and DOCKER_CONFIG, git reads none of the user's configuration, and BuildKit
-# fetches registry tokens itself.
-planted_environment() {
-  export GIT_DIR=x GIT_WORK_TREE=x GIT_INDEX_FILE=x GIT_COMMON_DIR=x GIT_OBJECT_DIRECTORY=x GIT_TEMPLATE_DIR=x
-  export GIT_CONFIG_PARAMETERS="'commit.gpgsign'='true'" GIT_CONFIG_COUNT=1 GIT_CONFIG_GLOBAL=/planted/gitconfig
-  export GIT_AUTHOR_NAME=planted GIT_COMMITTER_EMAIL=planted@example.invalid
-  export BUILDX_CONFIG=x BUILDX_NO_DEFAULT_ATTESTATIONS=1 BUILDKIT_PROGRESS=plain
-  export DOCKER_CONTEXT=x DOCKER_HOST=tcp://example.invalid:2375 DOCKER_DEFAULT_PLATFORM=linux/s390x
-  export SOURCE_DATE_EPOCH=0 EXPERIMENTAL_BUILDKIT_SOURCE_POLICY=/planted/policy.json
-  export HTTPS_PROXY=http://proxy.example.invalid XDG_CONFIG_HOME=/planted LANG=ar_SA.UTF-8
-  export DOCKER_CONFIG=/planted/config
-  unset BUILDKIT_NO_CLIENT_TOKEN
-  isolate_environment
-  env
-}
-env_after=$(planted_environment)
-# bash itself gives a command _, and bash 5 gives SHLVL to the last command of
-# a command substitution, which it runs without forking.
-expect_equal "environment after isolate_environment" \
-  "$(printf '%s\n' "$env_after" | grep -v -E '^(_|SHLVL)=' | LC_ALL=C sort)" \
-  "$(printf '%s\n' BUILDKIT_NO_CLIENT_TOKEN=true DOCKER_CONFIG=/planted/config GIT_CONFIG_GLOBAL=/dev/null \
-    GIT_CONFIG_NOSYSTEM=1 "HOME=$HOME" "PATH=$PATH" | LC_ALL=C sort)"
+# The environment: nothing that the caller exports reaches a command but PATH,
+# HOME and DOCKER_CONFIG, or changes how the script runs, git reads none of the
+# user's configuration, and BuildKit fetches registry tokens itself.
+mkdir "$top/lab" "$top/fake-bin"
+cat >"$top/lab/probe.sh" <<EOF
+set -euo pipefail
+. "$PWD/lab/record.sh"
+[ "\${1:-}" = --isolated ] || run_isolated "\$0" "\$@"
+shift
+context=changed known control
+echo "options=\$- posix=\$(shopt -qo posix && echo on || echo off) context=\$context platform=\$platform args=\$*"
+echo "repo=\$repo"
+declare -F planted || true
+env
+EOF
+# The recorder's first command is mkdir, so this one stops it there, and docker
+# fails in case it does not.
+printf '#!/bin/sh\necho "mkdir $*"\nenv\nexit 1\n' >"$top/fake-bin/mkdir"
+printf '#!/bin/sh\nexit 1\n' >"$top/fake-bin/docker"
+chmod +x "$top/fake-bin/mkdir" "$top/fake-bin/docker"
 
-# isolate_environment stops if it cannot list the variables.
-isolate_without_compgen() {
-  enable -n compgen
-  isolate_environment
+# without_shell_variables drops what bash itself gives a command.
+without_shell_variables() {
+  grep -v -E '^(_|SHLVL|PWD|OLDPWD)=' | LC_ALL=C sort
 }
-expect_stop "compgen" isolate_without_compgen
+
+planted() { :; }
+
+# hostile COMMAND... runs a command in an environment that tries to change it.
+hostile() (
+  export -f planted
+  exec env GIT_DIR=x GIT_CONFIG_GLOBAL=/planted/gitconfig GIT_CONFIG_COUNT=1 GIT_AUTHOR_NAME=planted \
+    BUILDX_CONFIG=x DOCKER_HOST=tcp://example.invalid:2375 SOURCE_DATE_EPOCH=0 LANG=ar_SA.UTF-8 \
+    HTTPS_PROXY=http://proxy.example.invalid BUILDKIT_NO_CLIENT_TOKEN=planted DOCKER_CONFIG="/planted/my config" \
+    CDPATH=. GLOBIGNORE='*' SHELLOPTS=noglob:allexport:posix \
+    platform=x names=x var=x top=x a-b=x "$@"
+)
+clean_environment() {
+  printf '%s\n' BUILDKIT_NO_CLIENT_TOKEN=true "DOCKER_CONFIG=/planted/my config" \
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "HOME=$HOME" "PATH=$1"
+}
+probed=$(cd "$top" && hostile "$BASH" lab/probe.sh 'a b' c)
+expect_equal "script after run_isolated" "$(printf '%s\n' "$probed" | head -2)" \
+  "options=ehuB posix=off context=. platform=linux/amd64 args=a b c
+repo=$(cd "$top" && pwd -P)"
+expect_equal "environment after run_isolated" "$(printf '%s\n' "$probed" | tail -n +3 | without_shell_variables)" "$(clean_environment "$PATH")"
+expect_equal "DOCKER_CONFIG when the caller sets none" \
+  "$(cd "$top" && env -u DOCKER_CONFIG "$BASH" lab/probe.sh | grep DOCKER_CONFIG || echo unset)" unset
+# bash started as sh, as on macOS, is in POSIX mode, and so is what it restarts.
+ln -s "$BASH" "$top/sh"
+expect_equal "script started with sh" "$(cd "$top" && ./sh lab/probe.sh | head -1)" \
+  "options=ehuB posix=off context=. platform=linux/amd64 args="
+
+recorder_path="$top/fake-bin:$PATH"
+recorded_environment=$(hostile PATH="$recorder_path" "$BASH" lab/record.sh control || true)
+expect_equal "environment of the recorder" "$(printf '%s\n' "$recorded_environment" | without_shell_variables)" \
+  "$( (clean_environment "$recorder_path"; echo "mkdir /tmp/ichnos-lab") | LC_ALL=C sort)"
 
 # The lab's Docker configuration keeps only where the CLI plugins are, and an
 # auths entry for a host that cannot exist, so the CLI asks no credential
@@ -298,6 +355,18 @@ expect_equal "readiness request" "$(cat "$top/docker-args")" \
   "exec ichnos-lab-locked-registry wget -S -T 2 -O /dev/null http://127.0.0.1:5002/v2/"
 expect_stop "ichnos-lab-locked-registry did not answer with 401 after 30 tries" registry_answers_otherwise
 
+# cleanup removes the containers that this run created and no other, even one
+# that holds a name the lab uses, and finishes when Docker fails.
+expect_stop "" stopped_by_taken_name
+expect_equal "Docker calls of a run stopped by a taken name" "$(cat "$top/docker-calls")" \
+  "run --detach --rm --cidfile $top/cleanup-work/ichnos-lab-assets.cid --name ichnos-lab-assets --network container:planted $busybox_image httpd
+run --detach --rm --cidfile $top/cleanup-work/ichnos-lab-registry.cid --name ichnos-lab-registry --network container:planted $registry_image
+rm --force id-of-ichnos-lab-assets
+buildx rm ichnos-lab"
+expect_equal "work folder after cleanup" "$([ -e "$top/cleanup-work" ] && echo kept || echo removed)" removed
+expect_pass cleanup_when_docker_fails
+expect_equal "work folder after a failed cleanup" "$([ -e "$top/cleanup-work" ] && echo kept || echo removed)" removed
+
 # check_record passes records whose connections start from the builder or
 # loopback, and stops on a private value, an address read again for each
 # record, a connection from any other address, and a record without exactly
@@ -378,13 +447,8 @@ expect_equal "repeated fixture commit" "$(git -C "$top/fixture-git-a" rev-parse 
 expect_equal "fixture remote" "$(git -C "$top/fixture-git-a" remote get-url origin)" https://example.invalid/ichnos-fake/lab.git
 
 # A global insteadOf cannot rewrite the remote URL that buildx reads with git.
-remote_with_user_config() {
-  export HOME="$top/home"
-  isolate_environment
-  git -C "$top/fixture-git-a" remote get-url origin
-}
 mkdir "$top/home"
 printf '[url "https://mirror.example.invalid/"]\n\tinsteadOf = https://\n' >"$top/home/.gitconfig"
-expect_equal "remote with a global insteadOf" "$(remote_with_user_config)" https://example.invalid/ichnos-fake/lab.git
+expect_equal "remote with a global insteadOf" "$(HOME="$top/home" git -C "$top/fixture-git-a" remote get-url origin)" https://example.invalid/ichnos-fake/lab.git
 
 echo "record: all $n checks pass"

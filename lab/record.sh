@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# In POSIX mode, a variable set for one function call can outlive the call.
+set +o posix
 
 buildkit_version=v0.34.0
 buildkit_image="moby/buildkit:$buildkit_version@sha256:b059f8d7226d0b326bc871af489a5dddf65e36af4d20d14251b072974d9ee87c"
@@ -237,24 +239,22 @@ record_pair() {
   fi
 }
 
-# isolate_environment clears every variable but PATH, HOME and DOCKER_CONFIG,
-# which docker_config reads for the CLI plugins' location, and makes git ignore
-# the user's configuration. buildx reads variables such as SOURCE_DATE_EPOCH
-# into a build, git rewrites the remote URL that buildx records with a global
-# insteadOf, and buildx would fetch registry tokens itself, on this machine, and
-# export that request, with this machine's network address, into the record.
-isolate_environment() {
-  local var names
+# run_isolated SCRIPT [ARG...] starts the script again, with --isolated before
+# its arguments, in an environment that holds only PATH, HOME and DOCKER_CONFIG,
+# which docker_config reads for the CLI plugins' location, and settings that make
+# git ignore the user's configuration. buildx reads variables such as
+# SOURCE_DATE_EPOCH into a build, git rewrites the remote URL that buildx records
+# with a global insteadOf, and buildx would fetch registry tokens itself, on this
+# machine, and export that request, with this machine's network address, into the
+# record. Unsetting each variable is not enough: the caller can also export
+# functions, shell options and names that the script itself uses.
+run_isolated() {
+  local script=$1
+  shift
 
-  # A failed command substitution in a for list does not stop the run.
-  names=$(compgen -e)
-  for var in $names; do
-    case $var in
-      PATH | HOME | DOCKER_CONFIG) ;;
-      *) unset "$var" ;;
-    esac
-  done
-  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 BUILDKIT_NO_CLIENT_TOKEN=true
+  exec env -i "PATH=$PATH" "HOME=$HOME" ${DOCKER_CONFIG+"DOCKER_CONFIG=$DOCKER_CONFIG"} \
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 BUILDKIT_NO_CLIENT_TOKEN=true \
+    "$BASH" "$script" --isolated "$@"
 }
 
 # select_scenarios stops the run unless every name it is given is a scenario,
@@ -325,6 +325,30 @@ allowed_addresses() {
   } >"$work/allowed.txt"
 }
 
+# start_container starts a container in the builder's network namespace. Docker
+# writes the container's ID to a file, only if it creates the container, so that
+# cleanup never removes another container that holds the name.
+start_container() {
+  local name=$1
+  shift
+
+  docker run --detach --rm --cidfile "$work/$name.cid" --name "$name" --network "$builder_network" "$@" >/dev/null
+}
+
+# cleanup removes the containers that this run created, the builder and the work
+# folder.
+cleanup() {
+  local file
+
+  for file in "$work"/*.cid; do
+    if [ -s "$file" ]; then
+      docker rm --force "$(cat "$file")" >/dev/null 2>&1 || true
+    fi
+  done
+  docker buildx rm "$builder" >/dev/null 2>&1 || true
+  rm -rf "${work:?}"
+}
+
 # replace_records moves the run's records into testdata: all of them when no
 # scenario is named, and otherwise only the named ones, so that the other
 # records stay as they are. It stops, replacing nothing, if a named scenario
@@ -357,7 +381,8 @@ replace_records() {
 # functions above and runs nothing below.
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
-isolate_environment
+[ "${1:-}" = --isolated ] || run_isolated "$0" "$@"
+shift
 select_scenarios "$@"
 mkdir "$work"
 trap 'rm -rf "$work"' EXIT
@@ -367,7 +392,7 @@ private_values
 check_no_builder
 docker buildx create --name "$builder" --driver docker-container \
   --driver-opt "image=$buildkit_image" unix:///var/run/docker.sock >/dev/null
-trap 'docker rm --force "$assets" "$registry" "$locked_registry" >/dev/null 2>&1 || true; docker buildx rm "$builder" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+trap cleanup EXIT
 docker buildx inspect --bootstrap "$builder" >/dev/null
 allowed_addresses
 # The web server and registries join the builder's network namespace and listen
@@ -375,14 +400,14 @@ allowed_addresses
 # htpasswd file is created with a random password, which the registry logs, and
 # the lab sends no credentials, so the locked registry denies every request.
 builder_network="container:buildx_buildkit_${builder}0"
-docker run --detach --rm --name "$assets" --network "$builder_network" "$busybox_image" \
-  sh -c 'mkdir -p /www && exec httpd -f -p 127.0.0.1:8080 -h /www' >/dev/null
-docker run --detach --rm --name "$registry" --network "$builder_network" \
-  --env REGISTRY_HTTP_ADDR=127.0.0.1:5000 --env REGISTRY_HTTP_DEBUG_ADDR=127.0.0.1:5001 "$registry_image" >/dev/null
-docker run --detach --rm --name "$locked_registry" --network "$builder_network" \
+start_container "$assets" "$busybox_image" \
+  sh -c 'mkdir -p /www && exec httpd -f -p 127.0.0.1:8080 -h /www'
+start_container "$registry" \
+  --env REGISTRY_HTTP_ADDR=127.0.0.1:5000 --env REGISTRY_HTTP_DEBUG_ADDR=127.0.0.1:5001 "$registry_image"
+start_container "$locked_registry" \
   --env REGISTRY_HTTP_ADDR=127.0.0.1:5002 --env REGISTRY_HTTP_DEBUG_ADDR=127.0.0.1:5003 \
   --env REGISTRY_AUTH=htpasswd --env REGISTRY_AUTH_HTPASSWD_REALM=ichnos-lab \
-  --env REGISTRY_AUTH_HTPASSWD_PATH=/tmp/htpasswd "$registry_image" >/dev/null
+  --env REGISTRY_AUTH_HTPASSWD_PATH=/tmp/htpasswd "$registry_image"
 wait_for_registry "$registry" 5000 200
 wait_for_registry "$locked_registry" 5002 401
 
