@@ -16,7 +16,7 @@
 Ichnos is a command-line tool and CI integration that explains why a container build missed its cache. It compares a pull request's BuildKit build with the latest build of its base branch, finds the first step that missed the cache, and names what changed: the instruction, a build argument, the base image, or the files the pull request changed. It also checks the cache setup and reports how many minutes each miss costs.
 
 > [!IMPORTANT]
-> Ichnos is in early design, and nothing is released yet. See the [roadmap](ROADMAP.md).
+> Ichnos is in early development, and nothing is released yet. See the [roadmap](ROADMAP.md).
 
 ## Why Ichnos?
 
@@ -28,18 +28,29 @@ Ichnos is a command-line tool and CI integration that explains why a container b
 
 ## Getting Started
 
-Ichnos is not released yet. The planned setup is described in:
+Ichnos is not released yet. To try it, build it from a clone of this repository with the Go version in [`go.mod`](go.mod) or a later one:
+
+```console
+$ make build
+```
+
+Then give it the build records of two builds, one of the base branch and one of the pull request:
+
+```console
+$ bin/ichnos compare main.dockerbuild pr.dockerbuild
+```
+
+On GitHub.com, `docker/build-push-action` uploads such a record with each build by default, and `docker buildx history export -o pr.dockerbuild` writes the one of your last local build. The report explains the first step that missed the cache, and says how many later ones missed because of it. With `-f json`, it lists every miss. When the two records do not show the cause, it says so and lists what is left to check.
+
+The builds must run on BuildKit v0.28.0 or later: older versions record their steps in a format that Ichnos does not read. `docker buildx inspect` shows the version of your builder. Docker's built-in builder can be older, and `docker buildx create --use` starts a current one.
+
+- [What a report holds](docs/report.md)
+- [What a snapshot holds](docs/snapshot.md)
+
+The planned setup in CI is described in:
 
 - [Using Ichnos with GitHub Actions](docs/github-actions.md)
 - [Cache setup audit rules](docs/audit-rules.md)
-- [What a snapshot holds](docs/snapshot.md)
-- [What a report holds](docs/report.md)
-
-The planned command-line interface:
-
-```console
-$ ichnos compare main.dockerbuild pr.dockerbuild
-```
 
 ## How It Works
 

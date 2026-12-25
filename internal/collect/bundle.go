@@ -124,7 +124,9 @@ func (c *bundleCollector) Collect(ctx context.Context, src Source) (*Record, err
 // checked is the file read. The open goes through the file's directory as an
 // os.Root, so a symbolic link cannot lead outside that directory.
 func openRegular(path string, lim limits) (*os.File, error) {
-	root, err := os.OpenRoot(filepath.Dir(path))
+	// The trailing "/." makes the open of a pipe fail instead of wait for a
+	// writer.
+	root, err := os.OpenRoot(filepath.Dir(path) + string(filepath.Separator) + ".")
 	if err != nil {
 		return nil, fmt.Errorf("opening build record: %w", err)
 	}

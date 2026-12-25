@@ -14,7 +14,7 @@ This file tells AI coding agents how to work in Ichnos. It complements [CONTRIBU
 
 ## Project Overview
 
-Ichnos explains why a container build missed its cache, by comparing a pull request's BuildKit build record with the base branch's. Its design is in [docs/proposals/002-ichnos-architecture.md](docs/proposals/002-ichnos-architecture.md). The project is in early design: its first code, in `internal/collect` and `pkg/snapshot`, reads build records, redacts them and takes their snapshots, and there is no command yet. The vision, the scope and the decisions behind them are in [docs/decisions.md](docs/decisions.md): read it before proposing a change of direction, and add a row in the pull request that makes or changes a decision.
+Ichnos explains why a container build missed its cache, by comparing a pull request's BuildKit build record with the base branch's. Its design is in [docs/proposals/002-ichnos-architecture.md](docs/proposals/002-ichnos-architecture.md). The project is in early development: its one command, `ichnos compare`, explains the cache misses of a build from two build records, and nothing is released yet. The vision, the scope and the decisions behind them are in [docs/decisions.md](docs/decisions.md): read it before proposing a change of direction, and add a row in the pull request that makes or changes a decision.
 
 ## Before You Write Code
 

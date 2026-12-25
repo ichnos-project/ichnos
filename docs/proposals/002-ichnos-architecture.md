@@ -273,7 +273,7 @@ gates:
 |---|---|---|
 | `ichnos collect` | Build job | Capture a build record; redact; write `snapshot.json` |
 | `ichnos check` | Pull request job | Fetch the baseline, compare, explain and audit; write `report.json` |
-| `ichnos compare BASE PR` | Anywhere | The same analysis, offline, from two records. It has no pull request diff, so causes that need one are `unknown`. |
+| `ichnos compare BASE PR` | Anywhere | The same analysis, offline, from two records, as `-f markdown` (the default) or `json`. It has no pull request diff, so causes that need one are `unknown`. |
 | `ichnos audit` | Anywhere | Audit the configuration with no baseline |
 | `ichnos render -f FORMAT` | Anywhere | Render `report.json` as markdown, json, sarif or codequality |
 | `ichnos publish github` | Trusted job | Validate, render and update the pull request comment |
@@ -285,8 +285,8 @@ gates:
 | 0 | Finished, and no enforced gate failed. This includes "no baseline" in the default mode. |
 | 1 | An enforced gate failed (`gates.mode: enforce` only) |
 | 2 | Usage or configuration error |
-| 3 | No usable input |
-| 4 | Internal failure |
+| 3 | No usable input: a record cannot be read, or two that were read cannot be compared. In the second case the report is still written, and says why. |
+| 4 | Internal failure, or an interrupted run |
 
 ### Integrations
 

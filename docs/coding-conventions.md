@@ -44,7 +44,7 @@ Code is formatted with `gofumpt` and `goimports`, and every linter warning is an
 * Keep to the package layout in the architecture proposal: the public API in `pkg/`, everything else in `internal/`. Name a package after what it provides; `util`, `common`, `helpers` and `types` are not accepted.
 * `main` only calls `run`, which creates the context with `signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)`, because CI cancels jobs with SIGTERM. Only `main` calls `os.Exit`.
 * Build the command tree in constructors such as `NewRootCommand(streams)`, never in package variables or `init()`, so every test gets a fresh tree.
-* Each command fills an options struct from its flags, calls `opts.validate()`, then `run(ctx, opts, deps)`. Set `SilenceUsage` only after validation passes. Flags live only in `internal/cli`.
+* Each command fills an options struct from its flags, calls `opts.validate()`, then `run(ctx, opts, deps)`. Set `SilenceUsage`, because cobra prints the usage of a failed command to stdout, and point to `--help` in the error instead. Flags live only in `internal/cli`.
 * Export only what callers outside the package need. When a type has invariants, keep its fields unexported and validate them in its constructor. `var` and `T{}` skip the constructor, so the zero value must be valid or make its methods return an error.
 * Registries are explicit lists that reject duplicate and unknown names.
 * Inject access to the environment, the clock and the file system, so tests never change global state.

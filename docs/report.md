@@ -1,7 +1,7 @@
 # What a Report Holds
 
 > [!IMPORTANT]
-> Ichnos is not released yet, and no command writes a report yet. This page describes schema version 1, which may change before the first release.
+> Ichnos is not released yet. This page describes schema version 1, which `ichnos compare -f json` writes, and which may change before the first release. The wording of the Markdown report can change in any release, so scripts should read the JSON.
 
 A report is the result of comparing a pull request's build with its base build: which steps missed the cache, and why. Ichnos makes it from two [snapshots](snapshot.md), so it holds no credential that redaction finds.
 
