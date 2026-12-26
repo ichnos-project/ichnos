@@ -15,7 +15,7 @@ import (
 func render(t *testing.T, r *report.Report) string {
 	t.Helper()
 	var b strings.Builder
-	if err := Markdown(&b, r); err != nil {
+	if err := Markdown(t.Context(), &b, r); err != nil {
 		t.Fatalf("Markdown() error = %v", err)
 	}
 	return b.String()
@@ -384,10 +384,27 @@ func TestLongTextHidesNoMiss(t *testing.T) {
 	}
 }
 
+// TestAdviceOnce checks that a later miss says what to do, unless a miss before
+// it already did.
+func TestAdviceOnce(t *testing.T) {
+	got := render(t, compared(platformOf("p", 1,
+		miss(line(1, "RUN a"), report.CauseNoCache, 0),
+		miss(line(2, "RUN b"), report.CauseNoCache, 0),
+		miss(line(3, "RUN c"), report.CauseEvicted, 0),
+		miss(line(4, "RUN d"), report.CauseEvicted, 0),
+	)))
+	for _, cause := range []report.Cause{report.CauseNoCache, report.CauseEvicted} {
+		m := miss(line(1, ""), cause, 0)
+		if advice := explain(&m, &report.Cache{}).advice[0]; strings.Count(got, advice) != 1 {
+			t.Errorf("Markdown() says %q %d times, want once:\n%s", advice, strings.Count(got, advice), got)
+		}
+	}
+}
+
 func TestOtherMissesKeepsWhatFits(t *testing.T) {
 	small := miss(line(1, "RUN a"), report.CauseEvicted, 0)
 	big := changed(miss(line(2, "RUN b"), report.CauseInputChanged, 0), manyChanges(line(2, "RUN b"), maxListed)...)
-	roots := foldMisses([]report.Miss{small, big, follows(miss(line(3, "RUN c"), report.CauseEarlierMiss, 0), 1), small})
+	roots := foldMisses([]report.Miss{small, small, big, follows(miss(line(3, "RUN c"), report.CauseEarlierMiss, 0), 2), small})
 	for _, tt := range []struct {
 		room  int
 		want  []string

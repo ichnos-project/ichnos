@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -192,13 +193,13 @@ func TestGolden(t *testing.T) {
 	for _, name := range slices.Sorted(maps.Keys(reports)) {
 		t.Run(name, func(t *testing.T) {
 			var md bytes.Buffer
-			if err := Markdown(&md, reports[name]); err != nil {
+			if err := Markdown(t.Context(), &md, reports[name]); err != nil {
 				t.Fatalf("Markdown() error = %v", err)
 			}
 			checkGolden(t, name+".md", md.Bytes())
 		})
 		fmt.Fprintf(&js, "== %s ==\n", name)
-		if err := JSON(&js, reports[name]); err != nil {
+		if err := JSON(t.Context(), &js, reports[name]); err != nil {
 			t.Fatalf("JSON() of %s error = %v", name, err)
 		}
 	}
@@ -237,7 +238,7 @@ func TestSameBytesEveryTime(t *testing.T) {
 	for name := range first {
 		for format, write := range writers() {
 			var a, b bytes.Buffer
-			if err := errors.Join(write(&a, first[name]), write(&b, again[name])); err != nil {
+			if err := errors.Join(write(t.Context(), &a, first[name]), write(t.Context(), &b, again[name])); err != nil {
 				t.Fatal(err)
 			}
 			if !bytes.Equal(a.Bytes(), b.Bytes()) {
@@ -247,8 +248,8 @@ func TestSameBytesEveryTime(t *testing.T) {
 	}
 }
 
-func writers() map[string]func(io.Writer, *report.Report) error {
-	return map[string]func(io.Writer, *report.Report) error{"JSON": JSON, "Markdown": Markdown}
+func writers() map[string]func(context.Context, io.Writer, *report.Report) error {
+	return map[string]func(context.Context, io.Writer, *report.Report) error{"JSON": JSON, "Markdown": Markdown}
 }
 
 type failingWriter struct{ err error }
@@ -258,8 +259,19 @@ func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
 func TestWriteError(t *testing.T) {
 	want := errors.New("disk full")
 	for format, write := range writers() {
-		if err := write(failingWriter{want}, compared()); !errors.Is(err, want) {
+		if err := write(t.Context(), failingWriter{want}, compared()); !errors.Is(err, want) {
 			t.Errorf("%s() error = %v, want %v", format, err, want)
+		}
+	}
+}
+
+func TestCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for format, write := range writers() {
+		var b bytes.Buffer
+		if err := write(ctx, &b, compared()); !errors.Is(err, context.Canceled) || b.Len() > 0 {
+			t.Errorf("%s() wrote %d bytes with error %v, want none and %v", format, b.Len(), err, context.Canceled)
 		}
 	}
 }
@@ -267,7 +279,7 @@ func TestWriteError(t *testing.T) {
 func TestJSONNilLists(t *testing.T) {
 	var b bytes.Buffer
 	r := &report.Report{Platforms: []report.Platform{{Misses: []report.Miss{{}}}, {}}}
-	if err := JSON(&b, r); err != nil {
+	if err := JSON(t.Context(), &b, r); err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Contains(b.Bytes(), []byte("null")) {
@@ -283,7 +295,7 @@ func TestJSONKeepsText(t *testing.T) {
 		hiddenText():                                hiddenText(),
 	} {
 		var b bytes.Buffer
-		if err := JSON(&b, compared(platformOf("p", 0, miss(line(1, text), report.CauseNoCache, 0)))); err != nil {
+		if err := JSON(t.Context(), &b, compared(platformOf("p", 0, miss(line(1, text), report.CauseNoCache, 0)))); err != nil {
 			t.Fatalf("JSON() with text %q: error = %v", text, err)
 		}
 		if c, found := findHidden(strings.ReplaceAll(b.String(), "\n", "")); found {
@@ -309,7 +321,7 @@ func FuzzJSON(f *testing.F) {
 	f.Fuzz(func(t *testing.T, text string) {
 		r := compared(platformOf(text, 1, changed(miss(line(1, text), report.CauseInputChanged, 1), report.Change{Kind: report.ChangeEnvironment, Name: text})))
 		var b bytes.Buffer
-		if err := JSON(&b, r); err != nil {
+		if err := JSON(t.Context(), &b, r); err != nil {
 			t.Fatalf("JSON() error = %v", err)
 		}
 		if c, found := findHidden(strings.ReplaceAll(b.String(), "\n", "")); found || strings.Contains(b.String(), "##") {

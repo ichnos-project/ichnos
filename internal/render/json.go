@@ -4,6 +4,7 @@ package render
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -19,14 +20,24 @@ import (
 // the second character of "##", which starts a command anywhere in a line of a
 // GitHub Actions or Azure Pipelines log. Decoding gives the original text back, so whatever shows that text
 // must escape it.
-func JSON(w io.Writer, r *report.Report) error {
+func JSON(ctx context.Context, w io.Writer, r *report.Report) error {
 	// A build record can hold invalid UTF-8, which json/v2 rejects by default.
 	out, err := json.Marshal(r, jsontext.WithIndent("  "), jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		return fmt.Errorf("encoding the JSON report: %w", err)
 	}
-	if _, err := w.Write(append(escapeHidden(out), '\n')); err != nil {
-		return fmt.Errorf("writing the JSON report: %w", err)
+	return write(ctx, w, "JSON", append(escapeHidden(out), '\n'))
+}
+
+// write writes nothing once ctx is done, so that a canceled command leaves no
+// report that looks complete.
+func write(ctx context.Context, w io.Writer, format string, out []byte) error {
+	err := ctx.Err()
+	if err == nil {
+		_, err = w.Write(out)
+	}
+	if err != nil {
+		return fmt.Errorf("writing the %s report: %w", format, err)
 	}
 	return nil
 }

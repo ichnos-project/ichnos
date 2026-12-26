@@ -16,7 +16,7 @@ Steps that used the cache: 2. Steps that missed it: 5.
 <details>
 <summary>Misses that do not follow from the first one: 2</summary>
 
-- **Lines 10 to 12:** `RUN apk add curl && rm -rf /tmp`. The base image of line 9 (`FROM alpine`) is not the same as in the base build. This step ran for 5.0s. 1 later step that builds on it missed too.
+- **Lines 10 to 12:** `RUN apk add curl && rm -rf /tmp`. The base image of line 9 (`FROM alpine`) is not the same as in the base build. This step ran for 5.0s. 1 later step that builds on it missed too. If you meant to update the base image, there is nothing to fix. If you did not, its tag may have moved: pin the image by digest.
 
 </details>
 

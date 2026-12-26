@@ -177,7 +177,7 @@ func changeText(c report.Change, missed report.Step) string {
 	case report.ChangeEnvironment:
 		return "The variable " + codeSpan(c.Name) + " was added, removed or given another value, which changes " + line + "."
 	case report.ChangeRemoteSource:
-		return "The remote content that " + line + " loads is not the same as in the base build."
+		return "The address that " + line + " loads from, or the content there, is not the same as in the base build."
 	case report.ChangeOther:
 		return "Another setting of " + line + " changed, such as its user or a mount. Ichnos cannot say which."
 	}

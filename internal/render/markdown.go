@@ -1,6 +1,7 @@
 package render
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"math"
@@ -28,11 +29,8 @@ const (
 // Markdown. It leads with the first miss of each platform, counts the misses
 // that follow from it, and is short enough for one GitHub comment: what it
 // leaves out, it counts.
-func Markdown(w io.Writer, r *report.Report) error {
-	if _, err := io.WriteString(w, markdown(r)); err != nil {
-		return fmt.Errorf("writing the Markdown report: %w", err)
-	}
-	return nil
+func Markdown(ctx context.Context, w io.Writer, r *report.Report) error {
+	return write(ctx, w, "Markdown", []byte(markdown(r)))
 }
 
 func markdown(r *report.Report) string {
@@ -45,11 +43,11 @@ func markdown(r *report.Report) string {
 		return strings.TrimRight(b.String(), "\n") + "\n"
 	}
 	room := maxMarkdownBytes - len(foot) - 2*noteBytes
-	firsts, others := make([]string, len(r.Platforms)), make([][]root, len(r.Platforms))
+	firsts, roots := make([]string, len(r.Platforms)), make([][]root, len(r.Platforms))
 	// The first miss of every platform comes before the other misses of any.
 	reserved := 0
 	for i := range r.Platforms {
-		firsts[i], others[i] = platform(&r.Platforms[i], &r.Cache)
+		firsts[i], roots[i] = platform(&r.Platforms[i], &r.Cache)
 		reserved += len(firsts[i]) + noteBytes
 	}
 	for i, first := range firsts {
@@ -59,7 +57,7 @@ func markdown(r *report.Report) string {
 		}
 		b.WriteString(first)
 		reserved -= len(first)
-		b.WriteString(otherMisses(others[i], &r.Cache, room-b.Len()-reserved))
+		b.WriteString(otherMisses(roots[i], &r.Cache, room-b.Len()-reserved))
 		reserved -= noteBytes
 	}
 	b.WriteString(foot)
@@ -117,9 +115,9 @@ func footer(r *report.Report) string {
 	return b.String()
 }
 
-// platform returns the section for p up to its first miss, and the misses that do
-// not follow from that one.
-func platform(p *report.Platform, cache *report.Cache) (first string, others []root) {
+// platform returns the section for p up to its first miss, and the misses of p
+// that follow from no other, with that one first.
+func platform(p *report.Platform, cache *report.Cache) (first string, roots []root) {
 	var b strings.Builder
 	b.WriteString("### Platform " + codeSpan(p.Platform) + "\n\n")
 	if len(p.Misses) == 0 {
@@ -131,7 +129,7 @@ func platform(p *report.Platform, cache *report.Cache) (first string, others []r
 		return b.String(), nil
 	}
 
-	roots := foldMisses(p.Misses)
+	roots = foldMisses(p.Misses)
 	miss := roots[0].miss
 	fmt.Fprintf(&b, "**The first cache miss is %s:** %s\n\n", where(miss.Step), codeSpan(miss.Step.Text))
 	e := explain(miss, cache)
@@ -148,7 +146,7 @@ func platform(p *report.Platform, cache *report.Cache) (first string, others []r
 		b.WriteString("**What it cost:** " + cost + "\n\n")
 	}
 	fmt.Fprintf(&b, "Steps that used the cache: %d. Steps that missed it: %d.\n\n", max(p.Hits, 0), len(p.Misses))
-	return b.String(), roots[1:]
+	return b.String(), roots
 }
 
 func writeList(b *strings.Builder, items []string) {
@@ -160,12 +158,15 @@ func writeList(b *strings.Builder, items []string) {
 	}
 }
 
-// otherMisses shows the first roots that fit in room bytes, and counts the rest.
-// What it writes besides them fits in noteBytes.
+// otherMisses shows the first roots after roots[0] that fit in room bytes, and
+// counts the rest. It gives each piece of advice once, and none that roots[0] has.
+// What it writes besides the roots fits in noteBytes.
 func otherMisses(roots []root, cache *report.Cache, room int) string {
-	if len(roots) == 0 {
+	if len(roots) < 2 {
 		return ""
 	}
+	advised := explain(roots[0].miss, cache).advice
+	roots = roots[1:]
 	var b strings.Builder
 	hidden := countMisses(roots)
 	fmt.Fprintf(&b, "<details>\n<summary>Misses that do not follow from the first one: %d</summary>\n\n", hidden)
@@ -180,11 +181,14 @@ func otherMisses(roots []root, cache *report.Cache, room int) string {
 		if cost := roots[i].cost(); cost != "" {
 			parts = append(parts, cost)
 		}
+		advice := slices.DeleteFunc(e.advice, func(a string) bool { return slices.Contains(advised, a) })
+		parts = append(parts, advice...)
 		entry := fmt.Sprintf("- **%s:** %s. %s\n", capitalize(where(m.Step)), codeSpan(m.Step.Text), strings.Join(parts, " "))
 		if b.Len()+len(entry) > room {
 			continue
 		}
 		b.WriteString(entry)
+		advised = append(advised, advice...)
 		hidden -= countMisses(roots[i : i+1])
 	}
 	if b.Len() == empty {
