@@ -743,6 +743,8 @@ func TestSnapshotContentKeyed(t *testing.T) {
 		want bool
 	}{
 		{"a stage", exec(`{"dest":"/"}`), []stepInput{in(0)}, false},
+		{"a stage by its content", exec(`{"dest":"/","contentCache":1}`), []stepInput{in(0)}, true},
+		{"a stage not by its content", exec(`{"dest":"/","contentCache":2}`), []stepInput{in(0)}, false},
 		{"a stage and a mount", exec(`{"dest":"/"},{"input":1,"dest":"/t","output":-1}`), []stepInput{in(0), in(1)}, false},
 		{"an empty root and a mount", exec(`{"input":-1,"dest":"/"},` + image), []stepInput{in(0)}, true},
 		{"an empty root and a cache mount from a stage", exec(`{"input":-1,"dest":"/"},{"dest":"/c","output":-1,"mountType":3,"cacheOpt":{"ID":"/c"}}`), []stepInput{in(0)}, true},

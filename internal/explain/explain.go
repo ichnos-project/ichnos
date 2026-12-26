@@ -54,7 +54,14 @@ type explainer struct {
 	baseWalk, prWalk walker
 	// remote and copied are the results of openRemotes and copied.
 	remote, copied []bool
-	known          known
+	// contexts is the result of contextsBefore.
+	contexts []contextEvidence
+	// baseIdentities are the compare.Identities of the base build's steps, and
+	// prIdentities those of the pull request's.
+	baseIdentities, prIdentities []snapshot.Fingerprint
+	// same holds baseIdentities.
+	same  map[snapshot.Fingerprint]bool
+	known known
 	// lines holds the lines of the base build.
 	lines map[line]bool
 	// elsewhere is the result of fromElsewhere.
@@ -65,6 +72,11 @@ type explainer struct {
 }
 
 func newExplainer(base, pr *snapshot.Platform, vertices []snapshot.Vertex, steps []compare.Step, lim *limits) *explainer {
+	baseIdentities, prIdentities := compare.Identities(base.Steps), compare.Identities(pr.Steps)
+	same := make(map[snapshot.Fingerprint]bool, len(baseIdentities))
+	for _, f := range baseIdentities {
+		same[f] = true
+	}
 	e := &explainer{
 		base: base, pr: pr, vertices: vertices, steps: steps,
 		ofBase:     slices.Repeat([]int{none}, len(base.Steps)),
@@ -73,11 +85,13 @@ func newExplainer(base, pr *snapshot.Platform, vertices []snapshot.Vertex, steps
 		inPR:       ancestors(pr),
 		baseWalk:   newWalker(base.Steps, lim),
 		prWalk:     newWalker(pr.Steps, lim),
-		remote:     openRemotes(base, pr),
+		remote:     openRemotes(base, pr, same, prIdentities),
 		known:      knownSteps(base, pr),
 		copied:     copied(pr.Steps),
 		lines:      make(map[line]bool, len(base.Steps)),
 		maxChanges: lim.changes,
+
+		baseIdentities: baseIdentities, prIdentities: prIdentities, same: same,
 	}
 	for i := range base.Steps {
 		e.lines[line{base.Steps[i].Op, base.Steps[i].Text}] = true
@@ -91,6 +105,7 @@ func newExplainer(base, pr *snapshot.Platform, vertices []snapshot.Vertex, steps
 			e.ofPR[s] = i
 		}
 	}
+	e.contexts = e.contextsBefore()
 	return e
 }
 
@@ -181,7 +196,7 @@ func (e *explainer) miss(c *compare.Step, follows int) report.Miss {
 	case e.cache.NoCache && obeysNoCache(s) == always:
 		// BuildKit did not look for the step, so no change made it miss either.
 		m.Cause = report.CauseNoCache
-	case ev.proven:
+	case ev.proven && !e.mayIgnoreCache(s):
 		m.Cause = report.CauseInputChanged
 	default:
 		m.Cause, m.Possible = e.unproven(c, &ev)
@@ -191,6 +206,37 @@ func (e *explainer) miss(c *compare.Step, follows int) report.Miss {
 		m.Possible = append(m.Possible, report.PossibleNotExamined)
 	}
 	return m
+}
+
+// mayIgnoreCache reports whether BuildKit may have been asked to ignore the
+// cache for a step, and the records do not settle it. They do not say which
+// stage a step belongs to.
+func (e *explainer) mayIgnoreCache(s *snapshot.Step) bool {
+	obeys := obeysNoCache(s)
+	return len(e.cache.NoCacheStages) > 0 && obeys != never || e.cache.NoCache && obeys == sometimes
+}
+
+// contextEvidence is what differs in the build contexts that a step and those
+// before it read, which no fingerprint shows.
+type contextEvidence struct{ ignoreChanged, withheld bool }
+
+// contextsBefore returns that for each step of the pull request's build. It
+// leaves out what is behind a step that hit.
+func (e *explainer) contextsBefore() []contextEvidence {
+	out := make([]contextEvidence, len(e.pr.Steps))
+	for i := range e.pr.Steps {
+		if n := e.ofPR[i]; n != none {
+			c := &e.steps[n]
+			out[i] = contextEvidence{ignoreChanged: c.IgnoreChanged, withheld: c.Withheld && !c.PartnerUnsure}
+		}
+		for _, in := range e.pr.Steps[i].Inputs {
+			if !e.hit(in) {
+				out[i].ignoreChanged = out[i].ignoreChanged || out[in].ignoreChanged
+				out[i].withheld = out[i].withheld || out[in].withheld
+			}
+		}
+	}
+	return out
 }
 
 // unproven returns the cause of a miss that no change explains for certain.
@@ -204,10 +250,10 @@ func (e *explainer) unproven(c *compare.Step, ev *evidence) (report.Cause, []rep
 		cause report.Possible
 	}{
 		{len(e.cache.NoCacheStages) > 0 && obeys != never, report.PossibleNoCacheFilter},
-		{c.IgnoreChanged, report.PossibleIgnorePatterns},
+		{e.contexts[c.PR].ignoreChanged, report.PossibleIgnorePatterns},
 		{s.FromLocalContext || (changed || c.AncestorChanged) && e.copied[c.PR], report.PossibleSourceContent},
 		{e.remote[c.PR] || ev.remote, report.PossibleRemoteSource},
-		{c.Withheld || ev.withheld, report.PossibleWithheldInput},
+		{c.Withheld || ev.withheld || e.contexts[c.PR].withheld, report.PossibleWithheldInput},
 		{ev.notExamined, report.PossibleNotExamined},
 	} {
 		if p.left {
@@ -278,19 +324,16 @@ func copied(steps []snapshot.Step) []bool {
 
 // openRemotes reports, for each step of the pull request's build, whether it
 // descends from a download that the records do not show to be the one that the
-// base build made there.
+// base build made there. same holds the identities of the base build's steps, and
+// identities are those of the pull request's.
 //
 // The same file does not make an ADD miss. BuildKit's key for the download
 // covers the Last-Modified time too, but it also tries the content that the ADD
 // copies, and that hash leaves the time out (CacheMap in
 // solver/llbsolver/ops/file.go and v1TarHeaderSelect in
 // cache/contenthash/tarsum.go at v0.34.0).
-func openRemotes(base, pr *snapshot.Platform) []bool {
-	inBase, same := ancestors(base), map[snapshot.Fingerprint]bool{}
-	for _, f := range compare.Identities(base.Steps) {
-		same[f] = true
-	}
-	identities := compare.Identities(pr.Steps)
+func openRemotes(base, pr *snapshot.Platform, same map[snapshot.Fingerprint]bool, identities []snapshot.Fingerprint) []bool {
+	inBase := ancestors(base)
 	open, unknown := make([]bool, len(pr.Steps)), make([]bool, len(pr.Steps))
 	for i := range pr.Steps {
 		s := &pr.Steps[i]

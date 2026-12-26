@@ -797,6 +797,7 @@ func TestReadOpMounts(t *testing.T) {
 		`{"input":1.5}`, `{"input":-3}`, `{"input":null}`,
 		`{"mountType":"0","input":1}`, `{"input":1,"mountType":"0"}`,
 		`{"mountType":-3}`, `{"mountType":null}`, `{"mountType":1.5}`,
+		`{"contentCache":"1","input":1}`, `{"contentCache":null}`,
 	} {
 		if _, err := newHasher(defaultSnapshotLimits()).readOp(mounts(m), nil); !errors.Is(err, ErrMalformedRecord) {
 			t.Errorf("readOp() of the mount %s error = %v, want ErrMalformedRecord", m, err)

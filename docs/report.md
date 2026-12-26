@@ -56,7 +56,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 
 | Value | Meaning |
 |---|---|
-| `input-changed` | An input of the step changed, or one of a step before it, and no step of the base build can have the same cache key. `changes` says which. |
+| `input-changed` | An input of the step changed, or one of a step before it, and no step of the base build can have the same cache key. `changes` says which. With a `--no-cache-filter` that may cover the step, the cause is `unknown` instead, because undoing the change may not bring the hit back. |
 | `earlier-miss` | The step descends from another miss, whatever caused that one. `follows` names the first such miss. The step can have `changes` of its own. |
 | `no-cache` | The build was asked not to use the cache. BuildKit then does not look for a `RUN`, `COPY` or `ADD` step at all, so this is the cause even when `changes` lists something. It still looks for other steps, such as `WORKDIR`. |
 | `evicted` | The step was in the cache, but its result could not be loaded. |

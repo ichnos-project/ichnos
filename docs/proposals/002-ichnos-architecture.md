@@ -193,7 +193,7 @@ The explanation follows the shape of BuildBuddy's `bb explain`: each step is bas
 |---|---|
 | The step reported a cache hit, then an error, and reran | `evicted` |
 | The build ran with `--no-cache`, and the step is a `RUN`, `COPY` or `ADD` | `no-cache` |
-| A change is certain to give the step a cache key that no step of the base build has | `input-changed` |
+| A change is certain to give the step a cache key that no step of the base build has, and no `--no-cache-filter` may cover the step | `input-changed` |
 | Something else may have changed the step: a withheld input, a change that is not certain to matter, another ancestor fingerprint, a `--no-cache-filter` that may cover it, a limit that stopped the comparison, or a copied, mounted or remote source that neither the diff nor its digest clears | `unknown` |
 | The record shows no cache import, and no step hit | `no-cache-import` |
 | At least one cache import is recorded, and every one reported an error | `cache-import-failed` |

@@ -43,7 +43,7 @@ type found struct {
 func (e *explainer) evidence(c *compare.Step) evidence {
 	ev := evidence{changes: []report.Change{}, withheld: e.known.withheld[c.PR], notExamined: c.NotExamined}
 	all := []found{e.found(c, !e.known.maybe[c.PR])}
-	if c.AncestorChanged || c.Base < 0 {
+	if c.AncestorChanged || c.Base < 0 || !e.same[e.prIdentities[c.PR]] {
 		all = append(all, e.before(c, &ev)...)
 	}
 	slices.SortStableFunc(all, func(a, b found) int {
@@ -175,16 +175,16 @@ func (e *explainer) before(c *compare.Step, ev *evidence) []found {
 	isNew := !e.known.maybe[c.PR]
 	basePast, prPast := map[snapshot.Fingerprint]bool{}, map[int]bool{}
 	for _, v := range inBase {
-		basePast[e.base.Steps[v.step].Fingerprints.Ancestor] = true
+		basePast[e.baseIdentities[v.step]] = true
 	}
 	if c.Base < 0 || c.PartnerUnsure {
-		basePast = e.inBase
+		basePast = e.same
 	}
 	var out []found
 	for _, v := range inPR {
 		prPast[v.step] = true
 		i := e.ofPR[v.step]
-		if v.behindHit || i == none || basePast[e.pr.Steps[v.step].Fingerprints.Ancestor] {
+		if v.behindHit || i == none || basePast[e.prIdentities[v.step]] {
 			continue
 		}
 		s := &e.steps[i]

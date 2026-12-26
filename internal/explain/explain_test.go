@@ -264,6 +264,18 @@ func TestCauseOfUnchangedStep(t *testing.T) {
 		{name: "filter with no import", records: records{noCache: filter}, steps: runs, want: "unknown no-cache-filter incomplete-cache"},
 		{name: "filter, local content", records: filtered, steps: copies, want: "unknown no-cache-filter source-content incomplete-cache"},
 		{name: "filter, WORKDIR", records: filtered, steps: workdir, want: "incomplete-cache"},
+		{
+			name: "filter, and a change", records: filtered, steps: runs, baseRead: []snapshot.Step{run("b", missed, 0)},
+			want: "unknown instruction@2 no-cache-filter incomplete-cache",
+		},
+		{
+			name: "filter, and a WORKDIR with a change", records: filtered, steps: workdir, baseRead: []snapshot.Step{file("WORKDIR /b", missed, 0)},
+			want: "input-changed instruction@2",
+		},
+		{
+			name: "no cache, and an ONBUILD instruction with a change", records: ignored, steps: []snapshot.Step{with(trigger[0], command("other"))}, baseRead: trigger,
+			want: "unknown other-field@2 source-content incomplete-cache",
+		},
 		{name: "filter, file step of an ONBUILD instruction", records: filtered, steps: trigger, want: "unknown no-cache-filter incomplete-cache"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -963,6 +975,30 @@ func TestChangesBeforeTheMiss(t *testing.T) {
 			[]string{"2 unknown withheld-input incomplete-cache"},
 		},
 		{
+			"another file at the same URL",
+			[]snapshot.Step{from("a"), source(snapshot.SourceHTTP, "url", "1"), file("ADD x .", missed, 0, 1), run("b", missed, 2)},
+			[]snapshot.Step{from("a"), source(snapshot.SourceHTTP, "url", "2"), file("ADD x .", silent, 0, 1), run("b", missed, 2)},
+			[]string{"4 input-changed remote-source@3"},
+		},
+		{
+			"another file at the same URL that a hit covers",
+			[]snapshot.Step{from("a"), source(snapshot.SourceHTTP, "url", "1"), file("ADD x .", missed, 0, 1), run("b", missed, 2)},
+			[]snapshot.Step{from("a"), source(snapshot.SourceHTTP, "url", "2"), file("ADD x .", hit, 0, 1), run("b", missed, 2)},
+			[]string{"4 unknown remote-source incomplete-cache"},
+		},
+		{
+			"other ignore patterns",
+			[]snapshot.Step{from("a"), source(snapshot.SourceLocal, "context", "1"), file("COPY . .", missed, 0, 1), run("b", missed, 2)},
+			[]snapshot.Step{from("a"), source(snapshot.SourceLocal, "context", "2"), file("COPY . .", silent, 0, 1), run("b", missed, 2)},
+			[]string{"4 unknown ignore-patterns source-content incomplete-cache"},
+		},
+		{
+			"other ignore patterns that a hit covers",
+			[]snapshot.Step{from("a"), source(snapshot.SourceLocal, "context", "1"), file("COPY . .", missed, 0, 1), run("b", missed, 2)},
+			[]snapshot.Step{from("a"), source(snapshot.SourceLocal, "context", "2"), file("COPY . .", hit, 0, 1), run("b", missed, 2)},
+			[]string{"4 unknown source-content incomplete-cache"},
+		},
+		{
 			"past a source that the builder kept",
 			[]snapshot.Step{from("a"), run("b", missed, 0)},
 			[]snapshot.Step{with(from("b"), func(s *snapshot.Step) { s.Vertex = hit }), run("b", missed, 0)},
@@ -979,6 +1015,20 @@ func TestChangesBeforeTheMiss(t *testing.T) {
 			wantMisses(t, explained(t, build(0, tt.base...), build(1, tt.pr...)), tt.want...)
 		})
 	}
+	t.Run("a withheld build context", func(t *testing.T) {
+		for _, tt := range []struct {
+			vertex int
+			want   string
+		}{
+			{silent, "4 unknown source-content withheld-input incomplete-cache"},
+			{hit, "4 unknown source-content incomplete-cache"},
+		} {
+			steps := []snapshot.Step{from("a"), local, file("COPY . .", tt.vertex, 0, 1), run("b", missed, 2)}
+			base, pr := build(0, steps...), build(1, steps...)
+			pr.Platforms[0].Contexts[0].Withheld = true
+			wantMisses(t, explained(t, base, pr), tt.want)
+		}
+	})
 	t.Run("more steps than are looked at", func(t *testing.T) {
 		steps := func(image string) []snapshot.Step {
 			out := []snapshot.Step{from(image)}
@@ -1306,12 +1356,14 @@ func TestReadCache(t *testing.T) {
 			half, unstarted,
 			{Kind: snapshot.VertexCacheImport},
 			vertex(snapshot.VertexCacheExport, 100, 107),
+			{Kind: snapshot.VertexCacheExport, Started: start, Completed: start.Add(1600 * time.Microsecond)},
+			{Kind: snapshot.VertexCacheExport, Started: start.Add(time.Second), Completed: start.Add(time.Second + 1600*time.Microsecond)},
 			vertex(snapshot.VertexStep, 0, 1000),
 			{Kind: snapshot.VertexInternal, Cached: true},
 		},
 	})
-	if c.ImportMillis != 55 || c.ExportMillis != 7 {
-		t.Errorf("import, export = %d, %d ms, want 55, 7", c.ImportMillis, c.ExportMillis)
+	if c.ImportMillis != 55 || c.ExportMillis != 10 {
+		t.Errorf("import, export = %d, %d ms, want 55, 10", c.ImportMillis, c.ExportMillis)
 	}
 	if !slices.Equal(c.Imports, []snapshot.CacheType{snapshot.CacheLocal, snapshot.CacheRegistry}) || !slices.Equal(c.NoCacheStages, []string{"a", "b"}) || c.NoCache {
 		t.Errorf("cache = %+v", c)
