@@ -679,6 +679,19 @@ func TestSourcePath(t *testing.T) {
 	}
 }
 
+// TestSnapshotCopyFromEarlierAction checks a copy that reads what an earlier
+// action of its own step wrote, whose index follows those of the step's inputs.
+func TestSnapshotCopyFromEarlierAction(t *testing.T) {
+	for input, want := range map[int]bool{0: false, 1: true} {
+		op := fmt.Sprintf(`{"Op":{"file":{"actions":[{"Action":{"copy":{"src":"/a/f"}},"secondaryInput":%d}]}}}`, input)
+		s := newSnapshotOf(t, oneBuild(redStep(contextOp), redStep(op, in(0)), redStep(runOp("x"), in(1))))
+		checkSnapshot(t, s)
+		if st := s.Platforms[0].Steps; st[1].Withheld != want || st[2].WithheldAncestor != want {
+			t.Errorf("a copy from input %d gave withheld = %t and %t after it, want %t", input, st[1].Withheld, st[2].WithheldAncestor, want)
+		}
+	}
+}
+
 // TestValidPathAllocations checks that checking a path allocates nothing,
 // since every source path and directory of a snapshot is checked.
 func TestValidPathAllocations(t *testing.T) {

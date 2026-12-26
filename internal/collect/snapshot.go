@@ -348,6 +348,10 @@ func (b *platformBuilder) platform(ctx context.Context, rb redactedBuild) (snaps
 		step.Fingerprints.Ancestor = b.h.sum(tagAncestor, b.h.scrap)
 		for _, c := range facts.reads {
 			if c.input >= len(st.inputs) {
+				// The copy reads what an earlier action of the same step
+				// wrote. BuildKit's key then holds the whole path, which
+				// the Command fingerprint does not.
+				step.Withheld, step.WithheldAncestor = true, true
 				continue
 			}
 			ctxIndex, ok := contextOf[index[st.inputs[c.input].step]]
