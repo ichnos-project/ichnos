@@ -80,7 +80,9 @@ type interval struct {
 func covered(intervals []interval) int64 {
 	intervals = slices.DeleteFunc(intervals, func(i interval) bool { return i.from.IsZero() || !i.to.After(i.from) })
 	slices.SortFunc(intervals, func(a, b interval) int { return a.from.Compare(b.from) })
-	var total time.Duration
+	// In microseconds, because a time.Duration holds only about 292 years, and a
+	// record can have any times.
+	var total int64
 	for len(intervals) > 0 {
 		run := intervals[0]
 		intervals = intervals[1:]
@@ -90,7 +92,7 @@ func covered(intervals []interval) int64 {
 			}
 			intervals = intervals[1:]
 		}
-		total += run.to.Sub(run.from)
+		total += run.to.UnixMicro() - run.from.UnixMicro()
 	}
-	return total.Milliseconds()
+	return total / 1000
 }

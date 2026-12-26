@@ -1373,6 +1373,17 @@ func TestReadCache(t *testing.T) {
 	}
 }
 
+// TestCoveredLongTimes checks times that add up to more than a time.Duration
+// holds, as a record can have any.
+func TestCoveredLongTimes(t *testing.T) {
+	year := func(y int) time.Time { return time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC) }
+	got := covered([]interval{{year(2), year(4002)}, {year(5002), year(9002)}})
+	// The Gregorian calendar has 146,097 days every 400 years.
+	if want := int64(20 * 146_097 * 24 * 60 * 60 * 1000); got != want {
+		t.Errorf("covered() = %d, want %d", got, want)
+	}
+}
+
 func TestMillis(t *testing.T) {
 	start := time.Unix(100, 0)
 	for _, tt := range []struct {
