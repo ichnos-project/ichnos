@@ -485,7 +485,7 @@ func redStep(op string, inputs ...stepInput) redactedStep {
 func in(i int) stepInput { return stepInput{step: i} }
 
 const (
-	imageOp   = `{"Op":{"source":{"identifier":"docker-image://docker.io/library/alpine:3.22"}},"platform":{"OS":"linux","Architecture":"amd64"}}`
+	imageOp   = `{"Op":{"source":{"identifier":"docker-image://docker.io/library/alpine:3.22@sha256:0000000000000000000000000000000000000000000000000000000000000000"}},"platform":{"OS":"linux","Architecture":"amd64"}}`
 	contextOp = `{"Op":{"source":{"identifier":"local://context","attrs":{"local.followpaths":"[\"a\"]","local.excludepatterns":"[\"*.log\"]"}}}}`
 	copyOp    = `{"Op":{"file":{"actions":[{"Action":{"copy":{"src":"/a","dest":"/"}},"input":0,"output":0,"secondaryInput":1}]}}}`
 )
@@ -676,6 +676,19 @@ func TestSourcePath(t *testing.T) {
 	checkSnapshot(t, s)
 	if st := s.Platforms[0].Steps; st[1].Sources != nil || !st[1].Withheld || !st[2].WithheldAncestor {
 		t.Errorf("a source outside the context gave %+v, want no source and a withheld step", st[1])
+	}
+}
+
+// TestSnapshotCopyFromEarlierAction checks a copy that reads what an earlier
+// action of its own step wrote, whose index follows those of the step's inputs.
+func TestSnapshotCopyFromEarlierAction(t *testing.T) {
+	for input, want := range map[int]bool{0: false, 1: true} {
+		op := fmt.Sprintf(`{"Op":{"file":{"actions":[{"Action":{"copy":{"src":"/a/f"}},"secondaryInput":%d}]}}}`, input)
+		s := newSnapshotOf(t, oneBuild(redStep(contextOp), redStep(op, in(0)), redStep(runOp("x"), in(1))))
+		checkSnapshot(t, s)
+		if st := s.Platforms[0].Steps; st[1].Withheld != want || st[2].WithheldAncestor != want {
+			t.Errorf("a copy from input %d gave withheld = %t and %t after it, want %t", input, st[1].Withheld, st[2].WithheldAncestor, want)
+		}
 	}
 }
 

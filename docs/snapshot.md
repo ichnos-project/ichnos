@@ -41,7 +41,7 @@ A step's `vertex` and `environment` are always written, because 0 is an index an
 | `schemaVersion`, `fingerprintVersion` | Integer, 1 |
 | `provenance` | `read`, `missing`, `unsupported` or `no-steps` |
 | `platforms[]` | `platform` (string), `withheld`, `steps[]`, `environments[][]`, `contexts[]` |
-| `platforms[].steps[]` | `op`, `sourceKind`, `material`, `text`, `lines` (`start`, `end`), `vertex`, `inputs[]`, `environment`, `fingerprints` (`command`, `other`, `ancestor`), `withheld`, `withheldAncestor`, `fromLocalContext`, `fromGit`, `fromHTTP`, `sources[]` (`context`, `path`) |
+| `platforms[].steps[]` | `op`, `sourceKind`, `material`, `text`, `lines` (`start`, `end`), `vertex`, `inputs[]`, `environment`, `fingerprints` (`command`, `other`, `paths`, `ancestor`), `withheld`, `withheldAncestor`, `fromLocalContext`, `fromGit`, `fromHTTP`, `sources[]` (`context`, `path`) |
 | `platforms[].environments[][]` | `name`, `value` (fingerprint), `withheld`, sorted by name |
 | `platforms[].contexts[]` | `name`, `steps[]`, `dir`, `ignorePatterns[]`, `withheld` |
 | `vertices[]` | `kind`, `cached`, `lostHit`, `errored`, `started`, `completed` |
@@ -52,10 +52,11 @@ A step's `vertex` and `environment` are always written, because 0 is an index an
 Values:
 
 - `op`: `exec`, `file`, `source`, `build`, `merge`, `diff`, `none` (a step with no operation, such as the final one) or `unknown`.
-- `sourceKind`, on source steps only: `local` (a build context), `git`, `http`, `image` (from a registry or an OCI layout) or `other`. BuildKit never reports a cache hit for an image source, because it resolves the image again on every build.
-- `material`, on `git` and `http` steps only: a fingerprint of the file's digest, or of the commit, or of the tag object when the ref is an annotated tag, as BuildKit recorded it. No other fingerprint covers what BuildKit resolved, but a commit that the Dockerfile names is also part of `command`. The digest of an image is in its step's own fingerprints, because the Dockerfile frontend writes it into the step.
+- `sourceKind`, on source steps only: `local` (a build context), `git`, `http`, `image` (from a registry or an OCI layout) or `other`. BuildKit resolves an image again on every build, so a new builder reports no cache hit for an image source, but one that still holds the image can. An image is fingerprinted by its digest and not by its name, as in BuildKit's cache key, so pinning it or pulling it from a mirror changes nothing. BuildKit writes the digest of each `FROM` image into the step. A step whose image has no digest there, such as one given by tag with `--build-context`, is `withheld`, because the tag can give another image in each build.
+- `material`, on `git` and `http` steps only: a fingerprint of the file's digest, or of the commit, or of the tag object when the ref is an annotated tag, as BuildKit recorded it. No other fingerprint covers what BuildKit resolved, but a commit that the Dockerfile names is also part of `command`. The digest of an image is in its step's own fingerprints, when the step holds one.
   - It is left out when the record does not settle it, as when two downloads of one URL differ in their login or headers, which BuildKit records as one. It is also left out, and the step is withheld, when the digest holds a credential that Ichnos knows or 8 bytes of one.
   - It is not BuildKit's cache key. Another commit does not mean that the files a later step reads changed, and an equal file can miss the cache when its `Last-Modified` time changed.
+- `fingerprints.paths`, on steps that read one: the source paths of a `COPY` or `ADD`, and the source path of a mount. It is left out when each mount reads the whole of its input. BuildKit's cache key covers the content there, and of the path only the last element of a copied source, which `command` holds. So a difference only in `paths` does not prove that the step missed because of it. The exception is a copy that reads no input of its step, such as one that reads what an earlier copy in the same step wrote: BuildKit's key holds its whole path, which no fingerprint does, so that step is `withheld`.
 - Vertex `kind`: `step`, `internal`, `cache-import` or `cache-export`.
 - Cache `type`: `local`, `registry`, `gha`, `s3`, `azblob` or `unknown`.
 - A fingerprint is 64 lower-case hexadecimal digits.

@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"hash"
+	"path"
 	"slices"
 	"strings"
 
@@ -47,6 +48,8 @@ const (
 	// load equal ones. It is not a fingerprint that a snapshot holds.
 	tagContextKey = 'K'
 	tagMaterial   = 'm'
+	// tagPaths prefixes the paths that a step reads from its inputs.
+	tagPaths = 'p'
 )
 
 // Flags of an object member while its object is read.
@@ -446,7 +449,8 @@ type opFacts struct {
 	envKey snapshot.Fingerprint
 	source snapshot.SourceKind
 	// withheld is set when the definition holds something whose effect on
-	// the cache key Ichnos cannot tell, such as a mount of an unknown type.
+	// the cache key Ichnos cannot tell: a mount of an unknown type, or an
+	// image with no digest, whose tag can give another image in each build.
 	withheld bool
 	// localName is the name of a local build context, and excludePatterns
 	// its local.excludepatterns attribute, when hasPatterns is set.
@@ -456,6 +460,8 @@ type opFacts struct {
 	// reads are the paths the step reads from its inputs. They stay valid
 	// until the hasher reads the next definition.
 	reads []readFact
+	// paths is the fingerprint of the paths in reads.
+	paths snapshot.Fingerprint
 }
 
 // stepReader reads one step definition. Its methods are the member
@@ -507,6 +513,7 @@ func (h *hasher) readOp(op jsontext.Value, changedEnv []int) (opFacts, error) {
 		r.facts.other = other
 	}
 	h.reads = r.facts.reads
+	r.facts.paths = h.readPaths(r.facts.reads)
 	switch r.facts.kind {
 	case snapshot.OpExec:
 		r.facts.command = h.commandFingerprint(snapshot.OpExec, r.args)
@@ -691,7 +698,7 @@ func (r *stepReader) extraHost() (snapshot.Fingerprint, error) {
 // mount reads one mount. BuildKit leaves a cache mount's ID and sharing out
 // of its cache key, unless the ID is the mount's target, or
 // <namespace>/<target>, and sharing is 0, as the Dockerfile frontend sets
-// them by default.
+// them by default. It always leaves out the selector.
 //
 // It notes the selector of a bind or cache mount, the path of its input
 // that it mounts, because BuildKit's cache key covers the content there
@@ -729,9 +736,9 @@ func (r *stepReader) mount() (snapshot.Fingerprint, error) {
 			if r.j.peek() != jsontext.KindString {
 				return snapshot.Fingerprint{}, 0, errNotValid
 			}
-			f, s, err := r.h.stringValue()
+			_, s, err := r.h.stringValue()
 			selector = string(s)
-			return f, 0, err
+			return snapshot.Fingerprint{}, memberLeftOut, err
 		case "dest":
 			if r.j.peek() == jsontext.KindString {
 				f, s, err := r.h.stringValue()
@@ -1056,8 +1063,9 @@ func (r *stepReader) file(name []byte) (snapshot.Fingerprint, uint8, error) {
 // "secondaryInput":N}. BuildKit leaves a zero secondaryInput and an empty
 // src out of the JSON, so a missing one is input 0 or the whole input
 // (pb.FileAction and pb.FileActionCopy at v0.34.0), and a copy reads src
-// from that input unless it is -1 (FileOp.CacheMap in
-// solver/llbsolver/ops/file.go). An Action, copy, src or secondaryInput of
+// from that input unless it is -1. BuildKit's cache key holds only the last
+// element of src (FileOp.CacheMap in solver/llbsolver/ops/file.go), and so
+// does the hash. An Action, copy, src or secondaryInput of
 // another JSON type than BuildKit writes makes the definition malformed.
 func (r *stepReader) action() (snapshot.Fingerprint, error) {
 	if r.j.peek() != jsontext.KindBeginObject {
@@ -1092,9 +1100,9 @@ func (r *stepReader) action() (snapshot.Fingerprint, error) {
 					if r.j.peek() != jsontext.KindString {
 						return snapshot.Fingerprint{}, 0, errNotValid
 					}
-					f, s, err := r.h.stringValue()
+					_, s, err := r.h.stringValue()
 					src = string(s)
-					return f, 0, err
+					return r.h.sum(tagString, []byte(path.Base(src))), 0, err
 				})
 				return f, 0, err
 			})
@@ -1106,12 +1114,35 @@ func (r *stepReader) action() (snapshot.Fingerprint, error) {
 	if err != nil {
 		return snapshot.Fingerprint{}, err
 	}
-	if isCopy && input >= 0 {
+	switch {
+	case isCopy && input >= 0:
 		if err := r.addRead(input, src); err != nil {
 			return snapshot.Fingerprint{}, err
 		}
+	case isCopy:
+		// The copy reads from no step, as from scratch. BuildKit's key then
+		// holds the whole path, which the hash does not.
+		r.facts.withheld = true
 	}
 	return f, nil
+}
+
+// readPaths returns the fingerprint of the paths that a step reads from its
+// inputs, or zero when it reads none by path.
+func (h *hasher) readPaths(reads []readFact) snapshot.Fingerprint {
+	h.scrap = h.scrap[:0]
+	for _, r := range reads {
+		if r.src == "" {
+			continue
+		}
+		h.scrap = binary.AppendVarint(h.scrap, int64(r.input))
+		h.scrap = binary.AppendUvarint(h.scrap, uint64(len(r.src)))
+		h.scrap = append(h.scrap, r.src...)
+	}
+	if len(h.scrap) == 0 {
+		return snapshot.Fingerprint{}
+	}
+	return h.sum(tagPaths, h.scrap)
 }
 
 // addRead notes that the step reads src from its input'th input.
@@ -1162,12 +1193,13 @@ type attrsHash struct {
 // source reads a source operation in one pass, and computes both of its
 // command fingerprints.
 //
-// The command covers the whole operation, except an image's attributes that
-// are not in BuildKit's cache key for it, which is the resolved manifest's
-// digest, the platform and the layer limit (mainManifestKey and
-// puller.CacheKey in source/containerimage/pull.go at v0.34.0): the resolve
-// mode, the record type and the checksum, which only checks the digest, and
-// an OCI layout's session and store.
+// The command covers the whole operation, except what BuildKit leaves out of
+// its cache key for an image. The key is the resolved manifest's digest, the
+// platform and the layer limit (mainManifestKey and puller.CacheKey in
+// source/containerimage/pull.go at v0.34.0). So the command leaves out the
+// name of an image whose identifier holds its digest, the resolve mode, the
+// record type, the checksum, which only checks the digest, and an OCI
+// layout's session and store.
 //
 // For the ancestor fingerprint, a local build context also leaves out the
 // paths and patterns it sends, because a change to either would otherwise
@@ -1210,6 +1242,12 @@ func (r *stepReader) source() (snapshot.Fingerprint, uint8, error) {
 	switch kind {
 	case snapshot.SourceImage:
 		commandAttrs, contextAttrs = attrs.withoutImage, attrs.withoutImage
+		if digest, ok := imageDigest(identifier); ok {
+			id = r.h.sum(tagString, []byte(digest))
+			contextID = id
+		} else {
+			r.facts.withheld = true
+		}
 	case snapshot.SourceLocal:
 		contextAttrs = attrs.withoutLocal
 	case snapshot.SourceGit:
@@ -1310,6 +1348,20 @@ func classifySource(identifier string) (snapshot.SourceKind, string) {
 		return snapshot.SourceImage, ""
 	}
 	return snapshot.SourceOther, ""
+}
+
+// imageDigest returns the digest that an image's identifier is pinned to, as
+// "@sha256:<hex>". The Dockerfile frontend pins the image of each FROM, but not
+// one that --build-context names (frontend/dockerui/namedcontext.go).
+func imageDigest(identifier string) (string, bool) {
+	i := strings.LastIndexByte(identifier, '@')
+	// BuildKit parses the name as a URL and ignores its query and fragment, so
+	// a digest in one of them pins nothing.
+	if i < 0 || strings.ContainsAny(identifier, "?#") {
+		return "", false
+	}
+	hex, ok := strings.CutPrefix(identifier[i+1:], "sha256:")
+	return identifier[i:], ok && isSHA256Hex(hex)
 }
 
 // withoutGitRef returns a Git source identifier, git://host/path#ref:subdir,
