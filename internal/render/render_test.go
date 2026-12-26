@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -181,20 +184,25 @@ func manyChanges(s report.Step, n int) []report.Change {
 	return changes
 }
 
+// TestGolden compares the Markdown of each report with a file of its own, and
+// the JSON of all of them with one file, each under the name of its report.
 func TestGolden(t *testing.T) {
-	for name, r := range goldenReports() {
+	reports := goldenReports()
+	var js bytes.Buffer
+	for _, name := range slices.Sorted(maps.Keys(reports)) {
 		t.Run(name, func(t *testing.T) {
-			var md, js bytes.Buffer
-			if err := Markdown(&md, r); err != nil {
+			var md bytes.Buffer
+			if err := Markdown(&md, reports[name]); err != nil {
 				t.Fatalf("Markdown() error = %v", err)
 			}
-			if err := JSON(&js, r); err != nil {
-				t.Fatalf("JSON() error = %v", err)
-			}
 			checkGolden(t, name+".md", md.Bytes())
-			checkGolden(t, name+".json", js.Bytes())
 		})
+		fmt.Fprintf(&js, "== %s ==\n", name)
+		if err := JSON(&js, reports[name]); err != nil {
+			t.Fatalf("JSON() of %s error = %v", name, err)
+		}
 	}
+	checkGolden(t, "json.txt", js.Bytes())
 }
 
 func checkGolden(t *testing.T, name string, got []byte) {
@@ -211,8 +219,17 @@ func checkGolden(t *testing.T, name string, got []byte) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Errorf("output differs from %s. If the change is on purpose, run %s=1 go test ./internal/render and review the diff. got:\n%s", path, goldenEnv, got)
+		t.Errorf("output differs from %s at %s. If the change is on purpose, run %s=1 go test ./internal/render and review the diff", path, firstDifference(got, want), goldenEnv)
 	}
+}
+
+func firstDifference(got, want []byte) string {
+	g, w := strings.Split(string(got), "\n"), strings.Split(string(want), "\n")
+	i := 0
+	for i < min(len(g), len(w)) && g[i] == w[i] {
+		i++
+	}
+	return fmt.Sprintf("line %d: got %q, want %q", i+1, g[i:min(i+1, len(g))], w[i:min(i+1, len(w))])
 }
 
 func TestSameBytesEveryTime(t *testing.T) {
