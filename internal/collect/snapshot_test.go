@@ -72,6 +72,9 @@ func checkSnapshot(tb testing.TB, s *snapshot.Snapshot) {
 		}
 		used := make([]bool, len(p.Environments))
 		for _, st := range p.Steps {
+			if !st.Material.IsZero() && st.SourceKind != snapshot.SourceHTTP && st.SourceKind != snapshot.SourceGit {
+				tb.Fatalf("step of source kind %q has a material", st.SourceKind)
+			}
 			if st.Environment >= 0 && st.Environment < len(used) {
 				used[st.Environment] = true
 			}
@@ -1258,6 +1261,8 @@ func TestSnapshotGoldenAllFields(t *testing.T) {
 	from.text, from.lines, from.vertex = "FROM alpine:3.22", lineRange{1, 1}, 0
 	ctx := redStep(contextOp)
 	ctx.vertex = 1
+	download := redStep(`{"Op":{"source":{"identifier":"https://files.example/tool.tgz"}}}`)
+	download.material = digestOf('d')
 	red := redacted{
 		buildArgs: []buildArg{{name: "API_TOKEN", withheld: true}, {name: "MODE", value: "fast"}, {name: "SOURCE_DATE_EPOCH", value: "1700000000"}},
 		imports:   []cacheType{cacheLocal, cacheRegistry, cacheGHA, cacheS3, cacheAzblob, cacheUnknown},
@@ -1278,7 +1283,7 @@ func TestSnapshotGoldenAllFields(t *testing.T) {
 			{platform: "linux/amd64", steps: []redactedStep{
 				from, ctx,
 				redStep(`{"Op":{"source":{"identifier":"git://github.com/ichnos-project/lab#main:app","attrs":{"git.fullurl":"https://github.com/ichnos-project/lab.git"}}}}`),
-				redStep(`{"Op":{"source":{"identifier":"https://files.example/tool.tgz"}}}`),
+				download,
 				run, copyStep,
 				redStep(`{"Op":{"merge":{"inputs":[{"input":0},{"input":1}]}}}`, in(2), stepInput{step: 3, output: 1}),
 				redStep(`{"Op":{"source":{"identifier":"local://assets","attrs":{"local.sharedkeyhint":"assets"}}}}`),
@@ -1315,7 +1320,7 @@ func TestSnapshotGoldenAllFields(t *testing.T) {
 		"schemaVersion", "fingerprintVersion", "provenance", "platforms", "vertices", "cache", "buildArgs", "commit", "dirty", "sourceDateEpoch",
 		"platform", "withheld", "steps", "environments", "contexts", "op", "text", "lines", "start", "end", "vertex", "inputs", "environment",
 		"fingerprints", "command", "other", "ancestor", "withheldAncestor", "fromLocalContext", "fromGit", "fromHTTP", "sources", "context", "path",
-		"sourceKind",
+		"sourceKind", "material",
 		"name", "value", "dir", "ignorePatterns", "kind", "cached", "lostHit", "errored", "started", "completed", "imports", "type", "noCache", "stages",
 	} {
 		if !keys[k] {
@@ -1430,6 +1435,8 @@ func FuzzSnapshot(f *testing.F) {
 		planted := plant(string(b.blob(b.layerHex(mediaTypeInToto))))
 		f.Add(b.blob(b.configHex()), b.blob(b.layerHex(mediaTypeStatus)), []byte(planted), fuzzKnown)
 	}
+	remote := loadBundle(f, fixturePath(f, "remote-add", "pr"))
+	f.Add(remote.blob(remote.configHex()), remote.blob(remote.layerHex(mediaTypeStatus)), remote.blob(remote.layerHex(mediaTypeInToto)), "http://ci:pw@reg.example/")
 	lim := testLimits()
 	lim.steps = 256
 	lim.vertices = 256
@@ -1498,7 +1505,7 @@ func snapshotText(tb testing.TB, s *snapshot.Snapshot) []string {
 			}
 		case string:
 			switch key {
-			case "command", "other", "ancestor", "value", "started", "completed", "op", "kind", "type", "provenance":
+			case "command", "other", "ancestor", "material", "value", "started", "completed", "op", "kind", "type", "provenance":
 			default:
 				out = append(out, x)
 			}

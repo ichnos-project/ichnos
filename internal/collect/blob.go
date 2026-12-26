@@ -39,15 +39,17 @@ func newBlobReader(lim limits) *blobReader {
 // jsonBlobReader reads blobs as JSON, and counts what the blobs read so far
 // keep, against the limits.
 type jsonBlobReader struct {
-	lim       limits
-	steps     int
-	inputs    int
-	mappings  int
-	ranges    int
-	sources   int
-	layers    int
-	attrs     int
-	jsonBytes int64
+	lim           limits
+	steps         int
+	inputs        int
+	mappings      int
+	ranges        int
+	sources       int
+	materials     int
+	materialBytes int
+	layers        int
+	attrs         int
+	jsonBytes     int64
 }
 
 // fits reports whether n more bytes of JSON fit in the limit.

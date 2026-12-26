@@ -68,6 +68,7 @@
         {
           "op": "source",
           "sourceKind": "http",
+          "material": "330ae39d9a565eef367fd5c6161d93965d6cc6406d52d9fc490adc9b54472458",
           "vertex": -1,
           "environment": -1,
           "fingerprints": {

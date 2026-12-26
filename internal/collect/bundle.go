@@ -41,6 +41,8 @@ const (
 	maxSourceRanges   = 10 * maxSteps
 	maxSourceFiles    = 1000
 	maxFrontendAttrs  = 10_000
+	maxMaterials      = maxSteps
+	maxMaterialBytes  = 16 << 20
 	// maxManifestLayers caps the layers of every manifest in a record
 	// together: its own, and those of the images it built, which come from
 	// its steps and its base images.
@@ -62,6 +64,8 @@ type limits struct {
 	ranges            int
 	sources           int
 	attrs             int
+	materials         int
+	materialBytes     int
 	layers            int
 }
 
@@ -78,6 +82,8 @@ func defaultLimits() limits {
 		ranges:            maxSourceRanges,
 		sources:           maxSourceFiles,
 		attrs:             maxFrontendAttrs,
+		materials:         maxMaterials,
+		materialBytes:     maxMaterialBytes,
 		layers:            maxManifestLayers,
 	}
 }

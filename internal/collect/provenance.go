@@ -25,6 +25,7 @@ type rawProvenance struct {
 	digests   map[string]string
 	locations map[string][]location
 	sources   [][]byte
+	materials []rawMaterial
 }
 
 // readBuildDefinition and readRunDetails read the two top-level fields of
@@ -35,7 +36,10 @@ type rawProvenance struct {
 // a field they skip need not be.
 func (b *jsonBlobReader) readBuildDefinition(j *jsonReader, p *rawProvenance) error {
 	p.defined = true
-	return j.fields([]string{"internalParameters"}, func(int) error {
+	return j.fields([]string{"internalParameters", "resolvedDependencies"}, func(field int) error {
+		if field == 1 {
+			return j.elements(func() error { return b.readMaterial(j, p) })
+		}
 		return j.fields([]string{"buildConfig", "targetPlatform"}, func(field int) error {
 			if field == 1 {
 				var err error

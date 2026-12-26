@@ -105,6 +105,9 @@ func listLimits() []listLimit {
 		{"source files", func(l *limits, n int) { l.sources = n }, func(n int) []byte {
 			return []byte(inSource(`{"infos":` + list(n, `{}`) + `}`))
 		}, readProv},
+		{"materials", func(l *limits, n int) { l.materials = n }, func(n int) []byte {
+			return []byte(`{"buildDefinition":{"resolvedDependencies":` + list(n, `{}`) + `}}`)
+		}, readProv},
 		{"frontend attributes", func(l *limits, n int) { l.attrs = n }, func(n int) []byte {
 			return []byte(`{"FrontendAttrs":` + object(n, `""`) + `}`)
 		}, readHistory},
@@ -211,6 +214,8 @@ func TestReadProvenanceShape(t *testing.T) {
 		{"invalid UTF-8 in a skipped field", "{\"x\":\"\xff\"}", false},
 		{"source that is not base64", inSource(`{"infos":[{"data":"!"}]}`), true},
 		{"one digest twice", inConfig(`{"digestMapping":{"d":"a","d":"b"}}`), true},
+		{"wrong type for a material's URI", `{"buildDefinition":{"resolvedDependencies":[{"uri":1}]}}`, true},
+		{"null materials", `{"buildDefinition":{"resolvedDependencies":null}}`, false},
 		{"null fields", inConfig(`{"llbDefinition":null,"digestMapping":null}`), false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

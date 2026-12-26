@@ -104,6 +104,7 @@ type testProvenance struct {
 	steps      []testStep
 	dockerfile string
 	noConfig   bool
+	materials  []any
 	// internal holds more internalParameters, which replace the generated
 	// ones.
 	internal map[string]any
@@ -140,7 +141,7 @@ func (p testProvenance) json(tb testing.TB) []byte {
 	}
 	maps.Copy(internal, p.internal)
 	return mustJSON(tb, map[string]any{
-		"buildDefinition": map[string]any{"buildType": "test", "internalParameters": internal},
+		"buildDefinition": map[string]any{"buildType": "test", "internalParameters": internal, "resolvedDependencies": p.materials},
 		"runDetails": map[string]any{"metadata": map[string]any{"buildkit_metadata": map[string]any{
 			"source": map[string]any{
 				"locations": locations,

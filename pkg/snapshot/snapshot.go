@@ -128,6 +128,17 @@ type Step struct {
 	// SourceKind is what a source step loads, and empty for every other
 	// step.
 	SourceKind SourceKind `json:"sourceKind,omitempty"`
+	// Material identifies what a step of kind SourceHTTP or SourceGit
+	// fetched: the file's digest, or the commit, or the tag object when the ref
+	// is an annotated tag. It is zero when the record does not settle it, which
+	// says nothing about whether it changed, and for every other step: an
+	// image's digest is in its Fingerprints. No fingerprint covers it, except that
+	// a commit that the Dockerfile names is also part of Command.
+	//
+	// It is not BuildKit's cache key. Another commit does not mean that the
+	// files a later step reads from the repository changed, and an equal file
+	// can miss the cache when its Last-Modified time changed.
+	Material Fingerprint `json:"material,omitzero"`
 	// Text is the Dockerfile instruction that the step comes from, with
 	// credentials removed, or empty when the step has no location, as
 	// BuildKit's own steps have none. Each run of bytes that is not valid

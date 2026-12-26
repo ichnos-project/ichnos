@@ -45,6 +45,9 @@ type step struct {
 	// vertex is the index of the step's vertex in Record.vertices, or -1
 	// when the status stream has none, as for the final step.
 	vertex int
+	// material is the digest of what the step downloaded, or empty when the
+	// step downloads nothing or the record does not settle what it was.
+	material string
 }
 
 // stepInput is one input of a step: the index of the step it reads, in its
@@ -411,6 +414,8 @@ func (d *provenanceDecoder) decode(p rawProvenance) (build, bool, error) {
 			}
 		}
 	}
+
+	linkMaterials(steps, p.materials)
 
 	mapped := make([]bool, len(steps))
 	for _, digest := range slices.Sorted(maps.Keys(p.digests)) {
