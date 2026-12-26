@@ -53,8 +53,8 @@ Values:
 
 - `op`: `exec`, `file`, `source`, `build`, `merge`, `diff`, `none` (a step with no operation, such as the final one) or `unknown`.
 - `sourceKind`, on source steps only: `local` (a build context), `git`, `http`, `image` (from a registry or an OCI layout) or `other`. BuildKit never reports a cache hit for an image source, because it resolves the image again on every build.
-- `material`, on `git` and `http` steps only: a fingerprint of the file's digest, or of the commit, or of the tag object when the ref is an annotated tag, as BuildKit recorded it. No other fingerprint covers it. The digest of an image is in its step's own fingerprints, because the Dockerfile frontend writes it into the step.
-  - It is left out when the record does not settle it, as when two downloads of one URL differ in their login or headers, which BuildKit records as one.
+- `material`, on `git` and `http` steps only: a fingerprint of the file's digest, or of the commit, or of the tag object when the ref is an annotated tag, as BuildKit recorded it. No other fingerprint covers what BuildKit resolved, but a commit that the Dockerfile names is also part of `command`. The digest of an image is in its step's own fingerprints, because the Dockerfile frontend writes it into the step.
+  - It is left out when the record does not settle it, as when two downloads of one URL differ in their login or headers, which BuildKit records as one, or when the digest holds part of a credential.
   - It is not BuildKit's cache key. Another commit does not mean that the files a later step reads changed, and an equal file can miss the cache when its `Last-Modified` time changed.
 - Vertex `kind`: `step`, `internal`, `cache-import` or `cache-export`.
 - Cache `type`: `local`, `registry`, `gha`, `s3`, `azblob` or `unknown`.

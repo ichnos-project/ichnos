@@ -107,6 +107,27 @@ func TestLinkMaterials(t *testing.T) {
 		{"git path that does not unescape", []testStep{http("git://h/o/%zz.git#v1")}, []any{material("https://h/o/%zz.git#v1", "sha1", commit)}, []string{""}},
 		{"git SHA-256 commit", []testStep{http("git://h/o/r.git#v1")}, []any{material("https://h/o/r.git#v1", "sha256", file)}, []string{"sha256:" + file}},
 		{
+			"file and git repository at one URL, with a material for one of them",
+			[]testStep{http("https://h/o/r.git"), http("git://h/o/r.git")},
+			[]any{material("https://h/o/r.git", "sha256", file)},
+			[]string{"", ""},
+		},
+		{
+			"two commits fetched under one git ref",
+			[]testStep{
+				downloadStep("git://h/o/r.git#main", map[string]string{"git.fetchbycommit": "true", "git.checksum": commit}),
+				downloadStep("git://h/o/r.git#main", map[string]string{"git.fetchbycommit": "true", "git.checksum": strings.Repeat("a", 40)}),
+			},
+			[]any{material("https://h/o/r.git#main", "sha1", commit)},
+			[]string{"", ""},
+		},
+		{
+			"git ref with a checksum that BuildKit only verifies",
+			[]testStep{downloadStep("git://h/o/r.git#main", nil), downloadStep("git://h/o/r.git#main", map[string]string{"git.checksum": commit})},
+			[]any{material("https://h/o/r.git#main", "sha1", commit)},
+			[]string{"sha1:" + commit, "sha1:" + commit},
+		},
+		{
 			"git ref that BuildKit escapes",
 			[]testStep{downloadStep("git://h/o/r.git#fix/#1-größe", nil)},
 			[]any{material("https://h/o/r.git#fix/%231-gr%C3%B6%C3%9Fe", "sha1", commit)},
@@ -229,6 +250,35 @@ func TestSnapshotMaterialHoldsNoURL(t *testing.T) {
 	}
 	if got := string(mustJSON(t, s)); strings.Contains(got, signature) || strings.Contains(got, "files.example") {
 		t.Errorf("snapshot holds the URL: %s", got)
+	}
+}
+
+// TestSnapshotMaterialHoldsNoCredential checks a digest that is, or shares 8
+// bytes with, the value of a credential.
+func TestSnapshotMaterialHoldsNoCredential(t *testing.T) {
+	const digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	for name, tt := range map[string]struct {
+		token string
+		want  bool
+	}{
+		"digest is the credential":   {digest, false},
+		"digest shares a fragment":   {"ichnos-fake-89abcdef", false},
+		"digest shares nothing with": {"ichnos-fake-token", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			step := downloadStep("https://files.example/tool.tgz", nil)
+			step.id = "step0"
+			p := simpleParts(t)
+			p.history = historyJSON(t, map[string]string{"build-arg:NPM_TOKEN": tt.token})
+			p.provenances = [][]byte{testProvenance{platform: "linux/amd64", steps: []testStep{step}, materials: []any{material("https://files.example/tool.tgz", "sha256", digest)}}.json(t)}
+			rec, err := p.archive(t).decode(t.Context(), testLimits())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := !mustSnapshot(t, rec).Platforms[0].Steps[0].Material.IsZero(); got != tt.want {
+				t.Errorf("the step has a material = %t, want %t", got, tt.want)
+			}
+		})
 	}
 }
 

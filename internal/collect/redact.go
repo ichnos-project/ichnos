@@ -452,7 +452,11 @@ func (s scrubber) contextDirs(keys []string, attrs map[string]string) []contextD
 
 // step redacts a step, without its inputs.
 func (s scrubber) step(st step) (redactedStep, error) {
-	out := redactedStep{lines: st.lines, vertex: st.vertex, material: st.material}
+	out := redactedStep{lines: st.lines, vertex: st.vertex}
+	// A credential of 64 hexadecimal digits has the syntax of a digest.
+	if !s.holds(st.material) {
+		out.material = st.material
+	}
 	op, changedEnv, err := s.op(st.op, &out.withheld)
 	if err != nil {
 		return redactedStep{}, err

@@ -132,7 +132,8 @@ type Step struct {
 	// fetched: the file's digest, or the commit, or the tag object when the ref
 	// is an annotated tag. It is zero when the record does not settle it, which
 	// says nothing about whether it changed, and for every other step: an
-	// image's digest is in its Fingerprints. No fingerprint covers it.
+	// image's digest is in its Fingerprints. No fingerprint covers it, except that
+	// a commit that the Dockerfile names is also part of Command.
 	//
 	// It is not BuildKit's cache key. Another commit does not mean that the
 	// files a later step reads from the repository changed, and an equal file

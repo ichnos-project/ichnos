@@ -106,6 +106,9 @@ type materialKey struct {
 // material, or "" when materials disagree, and the steps that have the key.
 type download struct {
 	digest string
+	// commit is set when a material with this key has a SHA-1 digest, which
+	// only a Git commit has.
+	commit bool
 	steps  []int
 	// request is what the first of the steps asked for, and mixed is true
 	// when another step asked for something else.
@@ -130,7 +133,11 @@ func linkMaterials(steps []step, materials []rawMaterial) {
 		} else if d.digest != digest {
 			d.digest = ""
 		}
+		downloads[k].commit = downloads[k].commit || strings.HasPrefix(digest, sha1Prefix)
 	}
+	// shared holds the keys of each material that can be a file or a Git
+	// commit.
+	var shared [][2]materialKey
 	for _, m := range materials {
 		if strings.HasPrefix(m.uri, "pkg:") {
 			continue
@@ -139,11 +146,15 @@ func linkMaterials(steps []step, materials []rawMaterial) {
 		// commit sha1, or sha256 when it is 64 characters long
 		// (digestSetForCommit in solver/llbsolver/provenance/predicate.go at
 		// v0.34.0), and no file has a SHA-1 digest.
-		if !strings.HasPrefix(m.digest, sha1Prefix) {
+		isFile := !strings.HasPrefix(m.digest, sha1Prefix)
+		if isFile {
 			add(httpKey(m.uri), m.digest)
 		}
 		if k, ok := gitMaterialKey(m.uri); ok {
 			add(k, m.digest)
+			if isFile {
+				shared = append(shared, [2]materialKey{httpKey(m.uri), k})
+			}
 		}
 	}
 	if len(downloads) == 0 {
@@ -164,6 +175,16 @@ func linkMaterials(steps []step, materials []rawMaterial) {
 		d.mixed = d.mixed || !bytes.Equal(d.request, request)
 		d.steps = append(d.steps, i)
 	}
+	for _, keys := range shared {
+		file, repo := downloads[keys[0]], downloads[keys[1]]
+		if len(file.steps) == 0 || len(repo.steps) == 0 {
+			continue
+		}
+		repo.digest = ""
+		if !repo.commit {
+			file.digest = ""
+		}
+	}
 	for _, d := range downloads {
 		if d.mixed {
 			continue
@@ -179,8 +200,10 @@ func linkMaterials(steps []step, materials []rawMaterial) {
 // and the same request fetch the same content.
 //
 // BuildKit resolves each remote and ref of Git once in a build, whatever
-// subdirectory or options a step has (resolveMetadata in
-// source/git/source.go at v0.34.0). A file's headers and secrets can change
+// subdirectory or options a step has, unless git.fetchbycommit makes it fetch
+// the commit in git.checksum instead (resolveMetadata in
+// source/git/source.go at v0.34.0). Without that option, a checksum that does
+// not match fails the build. A file's headers and secrets can change
 // what the server returns, so its request is the whole definition.
 //
 // A definition that it cannot read has no key, and the snapshot reports what
@@ -190,7 +213,7 @@ func sourceKey(op jsontext.Value) (k materialKey, request []byte, ok bool) {
 	if op == nil {
 		return materialKey{}, nil, false
 	}
-	var identifier, fullURL, bundle string
+	var identifier, fullURL, bundle, byCommit, checksum string
 	j := newJSONReader(op)
 	str := func(s *string) error {
 		raw, err := j.readValue()
@@ -209,11 +232,9 @@ func sourceKey(op jsontext.Value) (k materialKey, request []byte, ok bool) {
 				if field == 0 {
 					return str(&identifier)
 				}
-				return j.fields([]string{"git.fullurl", "git.bundle"}, func(field int) error {
-					if field == 0 {
-						return str(&fullURL)
-					}
-					return str(&bundle)
+				attrs := []*string{&fullURL, &bundle, &byCommit, &checksum}
+				return j.fields([]string{"git.fullurl", "git.bundle", "git.fetchbycommit", "git.checksum"}, func(field int) error {
+					return str(attrs[field])
 				})
 			})
 		})
@@ -231,7 +252,10 @@ func sourceKey(op jsontext.Value) (k materialKey, request []byte, ok bool) {
 		repo, fragment, _ := strings.Cut(rest, "#")
 		ref, _, _ := strings.Cut(fragment, ":")
 		host, p, _ := strings.Cut(repo, "/")
-		return gitKey(host, p, ref), []byte(strconv.Quote(fullURL) + strconv.Quote(bundle)), true
+		if byCommit != "true" {
+			checksum = ""
+		}
+		return gitKey(host, p, ref), []byte(strconv.Quote(fullURL) + strconv.Quote(bundle) + strconv.Quote(checksum)), true
 	}
 	return materialKey{}, nil, false
 }
