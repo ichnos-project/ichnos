@@ -254,7 +254,7 @@ func TestSnapshotMaterialHoldsNoURL(t *testing.T) {
 }
 
 // TestSnapshotMaterialHoldsNoCredential checks a digest that is, or shares 8
-// bytes with, the value of a credential.
+// bytes with, the value of a credential. A step that loses its digest is withheld.
 func TestSnapshotMaterialHoldsNoCredential(t *testing.T) {
 	const digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	for name, tt := range map[string]struct {
@@ -275,8 +275,12 @@ func TestSnapshotMaterialHoldsNoCredential(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := !mustSnapshot(t, rec).Platforms[0].Steps[0].Material.IsZero(); got != tt.want {
+			st := mustSnapshot(t, rec).Platforms[0].Steps[0]
+			if got := !st.Material.IsZero(); got != tt.want {
 				t.Errorf("the step has a material = %t, want %t", got, tt.want)
+			}
+			if st.Withheld == tt.want {
+				t.Errorf("the step is withheld = %t, want %t", st.Withheld, !tt.want)
 			}
 		})
 	}
