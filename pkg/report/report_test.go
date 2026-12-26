@@ -30,7 +30,7 @@ func TestReportJSON(t *testing.T) {
 			Hits:     2,
 			Misses: []Miss{
 				{
-					Step: run, Cause: CauseInputChanged, Follows: -1, Millis: 7, Possible: []Possible{},
+					Step: run, Cause: CauseInputChanged, Follows: -1, Millis: 7, OmittedChanges: 3, Possible: []Possible{},
 					Changes: []Change{{Kind: ChangeBaseImage, Step: from}, {Kind: ChangeEnvironment, Name: "MODE", Step: run}},
 				},
 				{Step: run, Cause: CauseUnknown, Follows: -1, Changes: []Change{}, Possible: []Possible{PossibleSourceContent}},
@@ -44,8 +44,8 @@ func TestReportJSON(t *testing.T) {
 		want     = `{"schemaVersion":1,"status":"compared","baseProvenance":"read","prProvenance":"missing",` +
 			`"cache":{"state":"used","imports":["gha"],"failedImports":1,"noCache":true,"noCacheStages":["builder"],"importMillis":5,"exportMillis":6},` +
 			`"platforms":[{"platform":"linux/amd64","hits":2,"misses":[` +
-			`{"step":` + runJSON + `,"cause":"input-changed","follows":-1,"changes":[{"kind":"base-image","step":` + fromJSON + `},{"kind":"environment","name":"MODE","step":` + runJSON + `}],"possible":[],"millis":7},` +
-			`{"step":` + runJSON + `,"cause":"unknown","follows":-1,"changes":[],"possible":["source-content"],"millis":0}]}],` +
+			`{"step":` + runJSON + `,"cause":"input-changed","follows":-1,"changes":[{"kind":"base-image","step":` + fromJSON + `},{"kind":"environment","name":"MODE","step":` + runJSON + `}],"omittedChanges":3,"possible":[],"millis":7},` +
+			`{"step":` + runJSON + `,"cause":"unknown","follows":-1,"changes":[],"omittedChanges":0,"possible":["source-content"],"millis":0}]}],` +
 			`"notCompared":["linux/arm64"]}`
 	)
 	got, err := json.Marshal(r)
@@ -67,7 +67,7 @@ func TestEnumValues(t *testing.T) {
 		},
 		"ChangeKind": {"instruction", "added", "removed", "moved", "base-image", "environment", "remote-source", "other-field"},
 		"Possible": {
-			"source-content", "ignore-patterns", "remote-source", "no-cache-filter", "withheld-input", "incomplete-cache",
+			"source-content", "ignore-patterns", "remote-source", "no-cache-filter", "withheld-input", "not-examined", "incomplete-cache",
 		},
 	}
 	got := enumValues(t, "report.go")

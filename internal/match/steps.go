@@ -251,18 +251,24 @@ func (a *alignment) pairByInstruction(base, pr []int) {
 	}
 }
 
-// instruction returns the operation of k and the keyword of its text, in upper
-// case, because Dockerfile keywords have no case. The keyword ends at the first byte
-// that is not a letter, as a line continuation can follow it directly.
+// instruction returns the operation of k and the keyword of its text.
 func (k key) instruction() key {
-	text := strings.TrimLeft(k.text, " \t")
+	return key{text: Keyword(k.text), op: k.op}
+}
+
+// Keyword returns the instruction keyword of a Dockerfile line, such as COPY,
+// in upper case, because Dockerfile keywords have no case. The keyword ends at
+// the first byte that is not a letter, as a line continuation can follow it
+// directly.
+func Keyword(text string) string {
+	text = strings.TrimLeft(text, " \t")
 	end := strings.IndexFunc(text, func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
 	})
 	if end >= 0 {
 		text = text[:end]
 	}
-	return key{text: strings.ToUpper(text), op: k.op}
+	return strings.ToUpper(text)
 }
 
 func (a *alignment) pairs() []Pair {

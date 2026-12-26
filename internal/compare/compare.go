@@ -32,6 +32,12 @@ type Step struct {
 	// text that it reads directly, such as the download of a remote ADD. They
 	// are not those of the other steps it descends from.
 	Changes []report.Change
+	// Omitted is how many more changes of the step were found, past the limit
+	// on the variables that Changes lists.
+	Omitted int
+	// NotExamined is true when a limit stopped the comparison of the step's
+	// environment variables, so Changes names none of them.
+	NotExamined bool
 	// AncestorChanged is true when the step's ancestor fingerprints differ, so
 	// the step or one it descends from changed.
 	AncestorChanged bool
@@ -39,6 +45,9 @@ type Step struct {
 	// one it descends from. Equal fingerprints then do not show that nothing
 	// changed.
 	Withheld bool
+	// PartnerUnsure is true when redaction can have paired the step with another
+	// line of the base build.
+	PartnerUnsure bool
 	// IgnoreChanged is true when a build context that the step reads has other
 	// .dockerignore patterns.
 	IgnoreChanged bool

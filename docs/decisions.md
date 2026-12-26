@@ -66,6 +66,7 @@ A date is when the decision was made or first written down. To change a decision
 | 2026-11-06 | Any change to the snapshot's JSON shape bumps `schemaVersion` ([#37](https://github.com/ichnos-project/ichnos/pull/37)) | Stored files are decoded strictly, so even an added field breaks an older reader | Bumping it only for removed or retyped fields |
 | 2026-12-25 | The JSON report lists every miss, and links each one that follows from another to the first. What a person reads still folds them | A tool that reads the JSON can count and time every miss | Folding them in the JSON too |
 | 2026-12-25 | An `unknown` cause comes with the causes that are left | Two build records do not hold what a copied file contained, so `ichnos compare` often cannot decide | A bare `unknown`, or a guess |
+| 2026-12-25 | Name a cause only when the two records rule out every other one. Otherwise the cause is `unknown`, and the changes found are still listed | A wrong cause sends people after the wrong fix, and costs more trust than `unknown` | Naming the likeliest cause |
 
 ### Project
 

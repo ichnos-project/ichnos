@@ -460,6 +460,9 @@ type opFacts struct {
 	// reads are the paths the step reads from its inputs. They stay valid
 	// until the hasher reads the next definition.
 	reads []readFact
+	// rootInput is the input whose steps the cache key of a RUN step covers,
+	// or -1.
+	rootInput int
 	// paths is the fingerprint of the paths in reads.
 	paths snapshot.Fingerprint
 }
@@ -707,9 +710,9 @@ func (r *stepReader) extraHost() (snapshot.Fingerprint, error) {
 // BuildKit v0.34.0 does not name withholds the step. BuildKit leaves a zero
 // input, selector and mount type out of the JSON, so a missing input is
 // input 0, a missing selector the whole input, and a missing mount type a
-// bind mount. An input, selector or mount type of another JSON type than
-// BuildKit writes makes the definition malformed, whatever the order of the
-// members.
+// bind mount. An input, selector, mount type or content cache setting of
+// another JSON type than BuildKit writes makes the definition malformed,
+// whatever the order of the members.
 func (r *stepReader) mount() (snapshot.Fingerprint, error) {
 	if r.j.peek() != jsontext.KindBeginObject {
 		return r.h.value()
@@ -717,6 +720,7 @@ func (r *stepReader) mount() (snapshot.Fingerprint, error) {
 	var dest, selector string
 	var opt *cacheOptions
 	input, mountType := 0, mountBind
+	contentCached := false
 	start, err := r.h.readObject(func(name []byte) (snapshot.Fingerprint, uint8, error) {
 		switch string(name) {
 		case "input":
@@ -731,6 +735,13 @@ func (r *stepReader) mount() (snapshot.Fingerprint, error) {
 			if mountType = smallInt(raw); mountType < 0 {
 				return snapshot.Fingerprint{}, 0, errNotValid
 			}
+			return f, 0, err
+		case "contentCache":
+			if r.j.peek() != jsontext.KindNumber {
+				return snapshot.Fingerprint{}, 0, errNotValid
+			}
+			raw, f, err := r.h.scalarValue()
+			contentCached = smallInt(raw) == contentCacheOn
 			return f, 0, err
 		case "selector":
 			if r.j.peek() != jsontext.KindString {
@@ -767,6 +778,14 @@ func (r *stepReader) mount() (snapshot.Fingerprint, error) {
 	}
 	switch mountType {
 	case mountBind, mountCache:
+		// BuildKit keys the input of the mount at "/" by its steps, unless the
+		// mount asks for its content, and that of any other by its content. When
+		// two mounts read one input, the later wins.
+		if dest == "/" && !contentCached {
+			r.facts.rootInput = input
+		} else if input == r.facts.rootInput {
+			r.facts.rootInput = -1
+		}
 		if input >= 0 {
 			if err := r.addRead(input, selector); err != nil {
 				return snapshot.Fingerprint{}, err
@@ -788,6 +807,9 @@ const (
 	mountCache  = 3
 	mountTmpfs  = 4
 )
+
+// contentCacheOn is pb.MountContentCache_ON at v0.34.0 (solver/pb/ops.pb.go).
+const contentCacheOn = 1
 
 // index reads the index of a step input, a JSON number: a whole number from
 // 0 to maxSmallInt, or -1 for none, as BuildKit writes pb.Empty. It returns

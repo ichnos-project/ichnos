@@ -20,6 +20,7 @@ fuzz:
 	go test -run '^$$' -fuzz '^FuzzStringList$$' -fuzztime 50000x ./internal/collect
 	go test -run '^$$' -fuzz '^FuzzSnapshot$$' -fuzztime 50000x ./internal/collect
 	go test -run '^$$' -fuzz '^FuzzMaterialKeys$$' -fuzztime 50000x ./internal/collect
+	go test -run '^$$' -fuzz '^FuzzReport$$' -fuzztime 50000x ./internal/explain
 	go test -run '^$$' -fuzz '^FuzzFingerprintText$$' -fuzztime 50000x ./pkg/snapshot
 
 lint:
