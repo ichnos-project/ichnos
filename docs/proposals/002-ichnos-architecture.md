@@ -186,20 +186,27 @@ The explanation follows the shape of BuildBuddy's `bb explain`: each step is bas
 1. **Check whether the cache arrived**, and report it for every build, whatever else the analysis finds: each import, whether it failed, and the `no-cache` setting.
 2. **Align steps** between the base and pull request builds, one platform at a time, by Dockerfile text and operation type, in Dockerfile order. A platform in only one build is reported as not compared. Text that appears once in both builds anchors the match, and the longest run of anchors in the same order is kept. An anchor left out of that run moved, and stays paired with its base step. Between anchors, equal lines at each end match, and the remaining lines pair in order with lines of the same instruction keyword as modified steps, except that two lines paired this way with equal text are the same line, not a modified one. A line still without a partner is PR-only or base-only.
 3. **Mark expected misses.** A miss is expected when any field of the step's definition or its materials changed, when the step is PR-only, when its ancestor fingerprint changed, when a `COPY` or `ADD` source, or a source mounted into a `RUN` step, appears in the diff between the two built commits (after `.dockerignore` for a local context: the [scenario lab](../../lab/README.md#cache-behavior) found that BuildKit applies none to a Git context) or has a changed content fingerprint, when the changed `.dockerignore` patterns can affect its sources, or when it descends from another expected miss. Paths match using the build context directory and BuildKit's wildcard rules.
-4. **Report the first miss that nothing explains**, and fold the misses that cascade from it into one line. An image source never reports a hit, so an unchanged one is not a miss.
-5. **Classify the cause.** A miss that descends from another miss, expected or not, is `earlier-miss`. An expected miss that does not is `input-changed`, with what changed. For any other miss, use the first row that matches:
+4. **Report the first miss that nothing explains**, and fold the misses that cascade from it into one line. A step that only loads a source is neither a hit nor a miss: a builder that is kept between builds can report one as cached, which says nothing about the steps that read it.
+5. **Classify the cause.** A miss that descends from another miss, expected or not, is `earlier-miss`. A definite cause needs evidence that nothing else can account for, so any other miss takes the first row that matches:
 
 | Evidence | Cause |
 |---|---|
-| The `no-cache` setting covers the step | `no-cache` |
 | The step reported a cache hit, then an error, and reran | `evicted` |
+| The build ran with `--no-cache`, and the step is a `RUN`, `COPY` or `ADD` | `no-cache` |
+| A change is certain to give the step a cache key that no step of the base build has | `input-changed` |
+| Something else may have changed the step: a withheld input, a change that is not certain to matter, another ancestor fingerprint, a `--no-cache-filter` that may cover it, a limit that stopped the comparison, or a copied, mounted or remote source that neither the diff nor its digest clears | `unknown` |
 | The record shows no cache import, and no step hit | `no-cache-import` |
 | At least one cache import is recorded, and every one reported an error | `cache-import-failed` |
 | A cache import is recorded, and no step hit | `cache-not-used` |
-| The step has a withheld input | `unknown` |
-| The step has no build context or remote source ancestor | `incomplete-cache` |
-| The diff clears the step's copied and mounted sources | `incomplete-cache` |
-| Anything else | `unknown` |
+| Anything else | `incomplete-cache` |
+
+A change is certain to change the cache key when it is in the step's own operation or environment, in the file system that the step runs on or copies to, or in the digest of a file that it downloads. BuildKit also looks up a file that a step copies or mounts by its content, so another source for it, such as another image behind `COPY --from` or another URL, is listed but proves nothing. The same goes for another directory to copy from or source path of a mount, since the key holds only the last element of a copied path. New text on a step with a withheld input proves nothing either. The same digest behind a remote `ADD` rules that file out, although its `Last-Modified` time may differ, because the content hash leaves the time out. A `RUN` after `FROM scratch` reads all its inputs by content, and so does one that also mounts the stage that it runs on, so the snapshot marks both.
+
+A changed, moved or added line proves nothing either when any step of the base build may have the same cache key, whatever its text: the same operation and environment, on the same file system, with content that the records do not tell apart. For example, `COPY b/f .` can have the key of a `COPY a/f .` that another stage of the base build ran. Where redaction hides part of a step in either build, only what is left tells the two apart, such as how many steps come before each in its file system.
+
+BuildKit runs equal steps of two stages once. When only one build lets the stages share a step, the step can look new, so a step whose ancestor fingerprint is anywhere in the base build did not change. That fingerprint leaves out the ref of a Git source and the digest of a download, so those clear a step only when one base step has the same fingerprint with the same refs and digests. A line that looks added proves nothing when the base build has the same line and the steps before it hit without being in the base build, because then another build filled the cache. A line that differs only because one build redacted it did not change either: it, and each step after it, has a withheld input.
+
+With `--no-cache`, BuildKit does not look for a `RUN`, `COPY` or `ADD` step at all, so that is its cause even when something changed. It still looks for other steps, so `--no-cache` and `--no-cache-filter` never explain a `WORKDIR` miss.
 
 CI configuration and the CI API can narrow `incomplete-cache` and `cache-not-used` to `scope-mismatch`, `min-mode` or `readonly-trigger`, and snapshots can show `cold-builder` and `builder-version`. An empty `type=local` import leaves no trace in the record, so only CI configuration can tell it from no import. `nondeterministic-input` waits for the repeat-build mode in Future Milestones.
 
@@ -361,3 +368,5 @@ Ichnos holds the records it compares in memory. Parsers enforce size limits on r
 - 2026-11-02: replaced the digest rule with a comparison of step definitions, after the scenario lab disproved it
 - 2026-11-05: moved the cached flag, lost hit, times and kind from steps to vertices, and added sources mounted into `RUN` steps, to match snapshot schema 1
 - 2026-12-25: added the causes `input-changed` and `earlier-miss` for the report
+- 2026-12-25: gave a definite cause only when the records rule out every other one, and put `evicted` and `no-cache` before `input-changed`
+- 2026-12-26: gave `input-changed` only when no step of the base build may have the same cache key

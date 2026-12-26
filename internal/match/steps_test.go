@@ -54,6 +54,7 @@ func TestSteps(t *testing.T) {
 		{"no pull request steps", dockerfile("RUN a", "RUN b"), dockerfile(), []Pair{{0, -1, Removed}, {1, -1, Removed}}},
 		{"one equal step", dockerfile("RUN a"), dockerfile("RUN a"), []Pair{{0, 0, Same}}},
 		{"one changed step", dockerfile("RUN a"), dockerfile("RUN b"), []Pair{{0, 0, Replaced}}},
+		{"one step with another keyword and the same operation", dockerfile("RUN a"), dockerfile("ONBUILD RUN a"), []Pair{{-1, 0, Added}, {0, -1, Removed}}},
 		{"one step of another instruction", dockerfile("RUN a"), dockerfile("COPY a b"), []Pair{{-1, 0, Added}, {0, -1, Removed}}},
 		{
 			"every line equal", dockerfile("FROM a", "RUN b", "COPY c d"), dockerfile("FROM a", "RUN b", "COPY c d"),

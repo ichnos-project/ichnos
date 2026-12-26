@@ -173,6 +173,20 @@
             "other": "a903a332c5247428d15d7454cb22263d6969416e4f8bc068e4df0a87b2b9d4cc",
             "ancestor": "6218b3ba1a425d67d2fdcbb293255c1a816f559ab26fe82d6b74099141de4f35"
           }
+        },
+        {
+          "op": "exec",
+          "vertex": -1,
+          "inputs": [
+            0
+          ],
+          "contentKeyed": true,
+          "environment": -1,
+          "fingerprints": {
+            "command": "a3390695dab261a443cea795178de86919e79c67616e5737a1ee0f54a0f71ab1",
+            "other": "d919882ecef940ea1c2811e9adebfd524b28493fe84c8da90bd56a517b1e546c",
+            "ancestor": "e8fed78fb2f4580ceb2e9752a409ad4412c70489c619b643a0a47eba91eab6fe"
+          }
         }
       ],
       "environments": [

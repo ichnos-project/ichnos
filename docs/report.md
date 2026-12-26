@@ -18,7 +18,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | `baseProvenance`, `prProvenance` | Whether each record's provenance, which holds the step definitions, was read: `read`, or `missing`, `unsupported` or `no-steps`, as in a [snapshot](snapshot.md#contents). |
 | `cache` | Whether the pull request's build received a cache: its `state`, the type of each of its `imports` (`local`, `registry`, `gha`, `s3`, `azblob` or `unknown`), how many failed (`failedImports`), whether the build was asked not to use the cache (`noCache`, or `noCacheStages` for some stages), and how long at least one import or export was running (`importMillis`, `exportMillis`). |
 | `platforms[]` | For each platform that both builds have: `platform`, how many steps hit (`hits`), and `misses[]` in Dockerfile order. |
-| `platforms[].misses[]` | The `step`, its `cause`, the miss it `follows`, the `changes[]` that the records show, the `possible[]` causes when the cause is `unknown`, and how long the step ran (`millis`). |
+| `platforms[].misses[]` | The `step`, its `cause`, the miss it `follows`, the `changes[]` that the records show, how many more were found and left out (`omittedChanges`), the `possible[]` causes when the cause is `unknown`, and how long the step ran (`millis`). |
 | `platforms[].misses[].changes[]` | The `kind` of change, the variable's `name` for `environment`, and the `step` that changed, which can come before the step that missed. |
 | `notCompared[]` | The platforms that only one of the builds has. |
 
@@ -27,7 +27,10 @@ Every field is always written, except a change's `name`. A list with nothing in 
 - `millis` is 0 when the record does not say how long a step ran. Steps can run at the same time, and platforms can share a step, which is then a miss of each, so a sum can be longer than the build.
 - A step that BuildKit reported nothing about is neither a hit nor a miss.
 - `COPY --link` is two steps, a copy and a link, with the same text and lines. One can hit when the other misses.
-- `FROM` lines are never in `misses`, because BuildKit never reports a cache hit for one.
+- A line that only loads a source, such as `FROM`, is never in `misses` or counted in `hits`. A builder that is kept between builds can report such a line as cached, which does not show that any step used the cache.
+- `changes` holds at most 20 changes for each miss, those that explain it first, and about 10,000 for the whole report, but at least one for each miss that has any. `omittedChanges` counts the rest, and is 0 when `changes` is complete.
+- Ichnos stops looking when a step has more than 1,000 inputs before it, or when the whole comparison reaches 10 million inputs or 10 million environment variables. `possible` then holds `not-examined`, and `omittedChanges` does not count what was not looked at. This is the only value that `possible` can hold when the cause is not `unknown`: the cause is still certain, and `changes` may be missing some.
+- `text` holds at most 500 bytes and `name` at most 200, and less when a report has tens of thousands of misses. A shortened one ends in `…`.
 
 ## Values
 
@@ -44,7 +47,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 
 | Value | Meaning |
 |---|---|
-| `used` | At least one step used the cache. |
+| `used` | At least one step used the cache. A source that the builder kept does not count. |
 | `no-import` | No step did, and the record shows no import. An empty local cache looks the same. |
 | `all-imports-failed` | No step did, and every import reported an error. |
 | `not-used` | No step did, although an import worked. |
@@ -53,41 +56,48 @@ Every field is always written, except a change's `name`. A list with nothing in 
 
 | Value | Meaning |
 |---|---|
-| `input-changed` | An input of the step changed, or one of a step before it. `changes` says which. |
+| `input-changed` | An input of the step changed, or one of a step before it, and no step of the base build can have the same cache key. `changes` says which. |
 | `earlier-miss` | The step descends from another miss, whatever caused that one. `follows` names the first such miss. The step can have `changes` of its own. |
-| `no-cache` | The build was asked not to use the cache. |
+| `no-cache` | The build was asked not to use the cache. BuildKit then does not look for a `RUN`, `COPY` or `ADD` step at all, so this is the cause even when `changes` lists something. It still looks for other steps, such as `WORKDIR`. |
 | `evicted` | The step was in the cache, but its result could not be loaded. |
-| `no-cache-import` | The build imported no cache. |
-| `cache-import-failed` | Every cache import failed. |
-| `cache-not-used` | A cache was imported, and no step used it. |
+| `no-cache-import` | Nothing about the step changed, and the build imported no cache. |
+| `cache-import-failed` | Nothing about the step changed, and every cache import failed. |
+| `cache-not-used` | Nothing about the step changed. A cache was imported, and no step used it. |
 | `incomplete-cache` | Nothing about the step changed, and the cache did not hold it. |
-| `unknown` | The records hold too little to tell. `possible` lists what is left. |
+| `unknown` | The records hold too little to tell. `possible` lists what is left, and `changes` can list what differs but is not certain to be the cause. |
 
 `changes[].kind`:
 
 | Value | Meaning |
 |---|---|
-| `instruction` | The line has other text. |
-| `added`, `removed`, `moved` | The line is new, is gone or is in another place. |
-| `base-image` | A `FROM` line loads another image, which can happen when the line itself is the same. |
+| `instruction` | The line has other text. When only the directory that it copies from or the source path of a mount differs, that alone does not make the step miss, because BuildKit looks at the content there. |
+| `added`, `removed` | Only one of the builds ran the line. The Dockerfiles can still both have it: a build of another target leaves stages out. |
+| `moved` | The line is in another place. |
+| `base-image` | A `FROM` line loads another image, which can happen when the line itself is the same. On a `COPY`, `ADD` or `RUN` line, an image that it copies from or mounts by name is another one. |
 | `environment` | An environment variable was added, removed or given another value. |
-| `remote-source` | The content of a remote `ADD` or a Git source changed. |
-| `other-field` | Another field changed, such as the user or a mount. A snapshot does not say which. |
+| `remote-source` | The line reads another file from a URL, another URL or another Git repository, or a Git repository in only one of the builds. Another commit of the same repository is not a change, because it does not show that a file that the line reads changed. |
+| `other-field` | Another field of the line changed, such as the user, a mount, a here-document whose variables have other values, or a path to copy from that holds a variable. A snapshot does not say which. |
 
 `possible[]`:
 
 | Value | Meaning |
 |---|---|
-| `source-content` | A file that the step copies or mounts may have changed. |
+| `source-content` | A file that the step copies or mounts may have changed, or the step reads another path in the same source, stage or image, and the content there may differ. |
 | `ignore-patterns` | The `.dockerignore` patterns changed, which may change what the step copies. |
-| `remote-source` | The content of a remote `ADD` or a Git source may have changed. |
+| `remote-source` | The content of a remote `ADD` or a Git source may have changed, or the step reads another path in it or reads it with other options, such as `--keep-git-dir`. |
 | `no-cache-filter` | A `--no-cache-filter` may cover the step. |
-| `withheld-input` | Redaction removed an input of the step, which may have changed. |
+| `withheld-input` | Redaction removed an input of the step, or hides whether a line before it changed. |
+| `not-examined` | Something may have changed that `changes` does not name: a limit stopped the comparison, or something before the step differs and the records do not say what, or whether it matters. |
 | `incomplete-cache` | The cache may not have held the step. |
 
 ## What a Report Cannot Say
 
-- Two build records do not hold the content of the files that a build copied. When a `COPY` misses and its definition is the same in both builds, the cause is `unknown`.
+- Two build records do not hold the content of the files that a build copied. When a `COPY` misses and its definition is the same in both builds, the cause is `unknown`, unless something else explains the miss, such as an earlier miss, `--no-cache` or a change before the step.
+- BuildKit finds a file that a step copies or mounts by its content. So when only the place that it comes from differs, such as another base image of the stage that a `COPY --from` reads, the change is listed and the cause is `unknown`.
+- The same goes for a line that is new, moved or changed when the base build has another step that may have the same cache key, such as `COPY a/f .` for a new `COPY b/f .` in the same place: the two files can be equal.
+- When a line reads the build context in one build and another local context in the other, no change is listed. The cause is `unknown`, with `source-content` in `possible`.
+- When a credential is in only one of the builds, redaction can make a line look different in them. A line that may be the same one has no change, and `withheld-input` is in `possible`. When a step has a withheld input and its line has other text, the change is listed and the cause is `unknown`.
+- When a step used the cache and is not in the base build, another build filled the cache, such as an earlier push of the same pull request. If the base build has the same line elsewhere, an `added` line after that step does not prove the miss, and the cause is `unknown`.
 - When a step's environment gained or lost a variable, the report names the variable, and cannot say whether another field of the same step changed too.
 
 ## Untrusted Text

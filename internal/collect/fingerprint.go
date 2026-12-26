@@ -460,6 +460,9 @@ type opFacts struct {
 	// reads are the paths the step reads from its inputs. They stay valid
 	// until the hasher reads the next definition.
 	reads []readFact
+	// rootInput is the input whose steps the cache key of a RUN step covers,
+	// or -1.
+	rootInput int
 	// paths is the fingerprint of the paths in reads.
 	paths snapshot.Fingerprint
 }
@@ -767,6 +770,13 @@ func (r *stepReader) mount() (snapshot.Fingerprint, error) {
 	}
 	switch mountType {
 	case mountBind, mountCache:
+		// BuildKit keys the input of the mount at "/" by its steps, and that of
+		// any other by its content. When both read one input, the later wins.
+		if dest == "/" {
+			r.facts.rootInput = input
+		} else if input == r.facts.rootInput {
+			r.facts.rootInput = -1
+		}
 		if input >= 0 {
 			if err := r.addRead(input, selector); err != nil {
 				return snapshot.Fingerprint{}, err
