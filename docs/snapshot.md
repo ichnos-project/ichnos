@@ -41,7 +41,7 @@ A step's `vertex` and `environment` are always written, because 0 is an index an
 | `schemaVersion`, `fingerprintVersion` | Integer, 1 |
 | `provenance` | `read`, `missing`, `unsupported` or `no-steps` |
 | `platforms[]` | `platform` (string), `withheld`, `steps[]`, `environments[][]`, `contexts[]` |
-| `platforms[].steps[]` | `op`, `sourceKind`, `material`, `text`, `lines` (`start`, `end`), `vertex`, `inputs[]`, `environment`, `fingerprints` (`command`, `other`, `paths`, `ancestor`), `withheld`, `withheldAncestor`, `fromLocalContext`, `fromGit`, `fromHTTP`, `sources[]` (`context`, `path`) |
+| `platforms[].steps[]` | `op`, `sourceKind`, `material`, `text`, `lines` (`start`, `end`), `vertex`, `inputs[]`, `contentKeyed`, `environment`, `fingerprints` (`command`, `other`, `paths`, `ancestor`), `withheld`, `withheldAncestor`, `fromLocalContext`, `fromGit`, `fromHTTP`, `sources[]` (`context`, `path`) |
 | `platforms[].environments[][]` | `name`, `value` (fingerprint), `withheld`, sorted by name |
 | `platforms[].contexts[]` | `name`, `steps[]`, `dir`, `ignorePatterns[]`, `withheld` |
 | `vertices[]` | `kind`, `cached`, `lostHit`, `errored`, `started`, `completed` |
@@ -57,6 +57,7 @@ Values:
   - It is left out when the record does not settle it, as when two downloads of one URL differ in their login or headers, which BuildKit records as one. It is also left out, and the step is withheld, when the digest holds a credential that Ichnos knows or 8 bytes of one.
   - It is not BuildKit's cache key. Another commit does not mean that the files a later step reads changed, and an equal file can miss the cache when its `Last-Modified` time changed.
 - `fingerprints.paths`, on steps that read one: the source paths of a `COPY` or `ADD`, and the source path of a mount. It is left out when each mount reads the whole of its input. BuildKit's cache key covers the content there, and of the path only the last element of a copied source, which `command` holds. So a difference only in `paths` does not prove that the step missed because of it. The exception is a copy that reads no input of its step, such as one that reads what an earlier copy in the same step wrote: BuildKit's key holds its whole path, which no fingerprint does, so that step is `withheld`.
+- `contentKeyed`, on `exec` steps only: true when BuildKit's cache key covers only the content of the step's inputs, and not the steps that made them. That is so for a `RUN` after `FROM scratch`, which only mounts its inputs, and for one that also mounts the stage that it runs on. For any other `RUN`, the key covers the steps that made its first input, the root file system.
 - Vertex `kind`: `step`, `internal`, `cache-import` or `cache-export`.
 - Cache `type`: `local`, `registry`, `gha`, `s3`, `azblob` or `unknown`.
 - A fingerprint is 64 lower-case hexadecimal digits.

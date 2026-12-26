@@ -45,7 +45,7 @@ The first eight base builds use the same six-line Dockerfile, plus the extra lin
 | `bind-mount` | The content of `app.txt`, which line 4 bind-mounts. Line 3 bind-mounts `config.txt`, which does not change | 2-3 | 4-5 | Mounted content changed |
 | `cache-mount-from` | The content of `app/app.txt` in the named context `seed`, which the cache mount on line 4 starts from. The one on line 3 starts from `config`, which does not change | 2-3 | 4-5 | Mounted content changed |
 
-`FROM` lines are left out of the table because they never report a hit, even when every later step does. `ARG`, `ENV` and `USER` lines have no step. `changed-base-image` changes the text of the `FROM` line, so a tag that moves without a text change is not covered yet.
+`FROM` lines are left out of the table because they never report a hit in the lab, whose builder starts empty, even when every later step does. `ARG`, `ENV` and `USER` lines have no step. `changed-base-image` changes the text of the `FROM` line, so a tag that moves without a text change is not covered yet.
 
 ## Recording
 

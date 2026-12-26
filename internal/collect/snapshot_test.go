@@ -729,6 +729,41 @@ func TestSnapshotMountSources(t *testing.T) {
 	}
 }
 
+// TestSnapshotContentKeyed checks which RUN steps read all their inputs by
+// content, as getMountDeps in BuildKit's exec.go decides at v0.34.0.
+func TestSnapshotContentKeyed(t *testing.T) {
+	const image = `{"input":0,"dest":"/t","output":-1,"readonly":true}`
+	exec := func(mounts string) string {
+		return `{"Op":{"exec":{"meta":{"args":["make"]},"mounts":[` + mounts + `]}}}`
+	}
+	for _, tt := range []struct {
+		name string
+		op   string
+		in   []stepInput
+		want bool
+	}{
+		{"a stage", exec(`{"dest":"/"}`), []stepInput{in(0)}, false},
+		{"a stage by its content", exec(`{"dest":"/","contentCache":1}`), []stepInput{in(0)}, true},
+		{"a stage not by its content", exec(`{"dest":"/","contentCache":2}`), []stepInput{in(0)}, false},
+		{"a stage and a mount", exec(`{"dest":"/"},{"input":1,"dest":"/t","output":-1}`), []stepInput{in(0), in(1)}, false},
+		{"an empty root and a mount", exec(`{"input":-1,"dest":"/"},` + image), []stepInput{in(0)}, true},
+		{"an empty root and a cache mount from a stage", exec(`{"input":-1,"dest":"/"},{"dest":"/c","output":-1,"mountType":3,"cacheOpt":{"ID":"/c"}}`), []stepInput{in(0)}, true},
+		{"an empty root", exec(`{"input":-1,"dest":"/"}`), nil, false},
+		{"a stage that it also mounts", exec(`{"dest":"/"},` + image), []stepInput{in(0)}, true},
+		{"a stage, a secret and an empty cache", exec(`{"dest":"/"},{"input":-1,"dest":"/s","mountType":1},{"input":-1,"dest":"/c","mountType":3,"cacheOpt":{"ID":"/c"}}`), []stepInput{in(0)}, false},
+		{"no mounts", exec(""), []stepInput{in(0)}, false},
+		{"not a RUN", copyOp, []stepInput{in(0), in(1)}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newSnapshotOf(t, oneBuild(redStep(imageOp), redStep(contextOp), redStep(tt.op, tt.in...)))
+			checkSnapshot(t, s)
+			if got := s.Platforms[0].Steps[2].ContentKeyed; got != tt.want {
+				t.Errorf("ContentKeyed = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestSnapshotSizeWithSharedContext checks that steps loading one context
 // share it, so a long directory is kept once, not once for each step.
 func TestSnapshotSizeWithSharedContext(t *testing.T) {
@@ -1268,6 +1303,7 @@ func TestSnapshotGoldenAllFields(t *testing.T) {
 		`"platform":{"OS":"linux","Architecture":"amd64"}}`
 	run := redStep(envOp, in(0), in(1))
 	run.text, run.lines, run.vertex, run.withheld, run.changedEnv = "RUN make", lineRange{2, 3}, 2, true, []int{2}
+	scratch := redStep(`{"Op":{"exec":{"meta":{"args":["/tool"]},"mounts":[{"input":-1,"dest":"/"},{"input":0,"dest":"/t","output":-1,"readonly":true}]}}}`, in(0))
 	copyStep := redStep(copyOp, in(4), in(1))
 	copyStep.text, copyStep.lines, copyStep.vertex = "COPY config.txt .", lineRange{4, 4}, 0
 	from := redStep(imageOp)
@@ -1301,6 +1337,7 @@ func TestSnapshotGoldenAllFields(t *testing.T) {
 				redStep(`{"Op":{"merge":{"inputs":[{"input":0},{"input":1}]}}}`, in(2), stepInput{step: 3, output: 1}),
 				redStep(`{"Op":{"source":{"identifier":"local://assets","attrs":{"local.sharedkeyhint":"assets"}}}}`),
 				redStep(`{"Op":{"source":{"identifier":"blob://sha256:0123"}}}`),
+				scratch,
 			}},
 			{platform: "linux/***", withheld: true, steps: []redactedStep{redStep(imageOp)}},
 		},

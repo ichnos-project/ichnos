@@ -313,6 +313,7 @@ func (b *platformBuilder) platform(ctx context.Context, rb redactedBuild) (snaps
 		for _, e := range facts.env {
 			step.Withheld = step.Withheld || e.Withheld
 		}
+		step.ContentKeyed = facts.kind == snapshot.OpExec && len(st.inputs) > 0 && facts.rootInput < 0
 		step.WithheldAncestor = step.Withheld
 		step.SourceKind = facts.source
 		switch facts.source {

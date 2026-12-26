@@ -153,6 +153,12 @@ type Step struct {
 	// Inputs are the indexes in Platform.Steps of the steps whose results
 	// the step reads, in order. Each is lower than the step's own index.
 	Inputs []int `json:"inputs,omitempty"`
+	// ContentKeyed is true for a RUN step whose cache key covers only the
+	// content of its inputs, and not the steps that made them. That is so when
+	// it only mounts them, as its root file system is empty after FROM scratch,
+	// or when it also mounts the stage that it runs on. For any other RUN step,
+	// the key covers the steps that made its first input, the root file system.
+	ContentKeyed bool `json:"contentKeyed,omitzero"`
 	// Environment is the index in Platform.Environments of the step's
 	// environment variables, or -1 when it has none, as only a RUN step
 	// has them.

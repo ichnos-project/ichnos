@@ -107,11 +107,16 @@ type Miss struct {
 	// descends from, in Dockerfile order, when Cause is CauseEarlierMiss, and -1
 	// otherwise.
 	Follows int `json:"follows"`
-	// Changes are the inputs that the records show changed. A step whose
-	// cause is CauseEarlierMiss can have changes of its own.
+	// Changes are the changes that the records show, those that explain the
+	// miss first. With CauseInputChanged at least one of them is certain to
+	// make the step miss. With any other cause they only say what differs: a
+	// step whose cause is CauseEarlierMiss lists its own.
 	Changes []Change `json:"changes"`
-	// Possible are the causes that the records cannot tell apart, when Cause
-	// is CauseUnknown.
+	// OmittedChanges is how many more changes were found than Changes lists.
+	OmittedChanges int `json:"omittedChanges"`
+	// Possible are the causes that the records cannot tell apart, when Cause is
+	// CauseUnknown. With any other cause it is empty, or PossibleNotExamined
+	// alone when a limit kept changes from being found.
 	Possible []Possible `json:"possible"`
 	// Millis is how long the step ran, or 0 when the record does not say.
 	// Steps can run at the same time, and platforms can share a step, which is
@@ -133,20 +138,25 @@ type Cause string
 
 const (
 	// CauseInputChanged means that an input of the step, or of a step before
-	// it that is not a miss itself, changed.
+	// it that is not a miss itself, changed, and that no step of the base build
+	// can have the same cache key.
 	CauseInputChanged Cause = "input-changed"
 	// CauseEarlierMiss means that the step descends from another miss.
 	CauseEarlierMiss Cause = "earlier-miss"
-	// CauseNoCache means that the build was asked not to use the cache.
+	// CauseNoCache means that the build was asked not to use the cache, so
+	// BuildKit did not look for the step, whether or not it changed.
 	CauseNoCache Cause = "no-cache"
 	// CauseEvicted means that the step was in the cache, but its result could
 	// not be loaded.
 	CauseEvicted Cause = "evicted"
-	// CauseNoCacheImport means that the build imported no cache.
+	// CauseNoCacheImport means that nothing about the step changed, and the
+	// build imported no cache.
 	CauseNoCacheImport Cause = "no-cache-import"
-	// CauseCacheImportFailed means that every cache import failed.
+	// CauseCacheImportFailed means that nothing about the step changed, and
+	// every cache import failed.
 	CauseCacheImportFailed Cause = "cache-import-failed"
-	// CauseCacheNotUsed means that a cache was imported and no step used it.
+	// CauseCacheNotUsed means that nothing about the step changed, and that a
+	// cache was imported and no step used it.
 	CauseCacheNotUsed Cause = "cache-not-used"
 	// CauseIncompleteCache means that nothing about the step changed, and the
 	// cache did not hold it.
@@ -181,7 +191,10 @@ const (
 	// ChangeEnvironment is a variable that was added, removed or given another
 	// value, by an ENV or ARG line or by a build argument.
 	ChangeEnvironment ChangeKind = "environment"
-	// ChangeRemoteSource is the content of a remote ADD or a Git source.
+	// ChangeRemoteSource is another file behind a URL, another URL or another
+	// Git repository, or one that only one of the builds reads. Another commit
+	// is not one, because it does not show that a file that the step reads
+	// changed.
 	ChangeRemoteSource ChangeKind = "remote-source"
 	// ChangeOther is another field of the step, such as its user or a mount. A
 	// snapshot does not say which.
@@ -193,7 +206,8 @@ type Possible string
 
 // The causes that can be left when a step's cause is CauseUnknown.
 const (
-	// PossibleSourceContent is a file that the step copies or mounts.
+	// PossibleSourceContent is a file that the step copies or mounts, or
+	// another path in what it reads.
 	PossibleSourceContent Possible = "source-content"
 	// PossibleIgnorePatterns is a .dockerignore file, which did change.
 	PossibleIgnorePatterns Possible = "ignore-patterns"
@@ -202,6 +216,10 @@ const (
 	// snapshot does not say which stage a step is in.
 	PossibleNoCacheFilter Possible = "no-cache-filter"
 	// PossibleWithheldInput is an input that redaction removed.
-	PossibleWithheldInput   Possible = "withheld-input"
+	PossibleWithheldInput Possible = "withheld-input"
+	// PossibleNotExamined is a change that Ichnos did not look for, because the
+	// builds are over a limit, or one before the step that it can neither name
+	// nor tie to the miss.
+	PossibleNotExamined     Possible = "not-examined"
 	PossibleIncompleteCache Possible = "incomplete-cache"
 )
