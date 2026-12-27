@@ -131,6 +131,10 @@ func newSnapshot(ctx context.Context, red redacted, lim snapshotLimits) (*snapsh
 		if _, dup := b.dirs[d.name]; dup {
 			d = contextDir{name: d.name, withheld: true}
 		}
+		// Many contexts can share one directory, so it is checked once.
+		if !validPath(d.dir) {
+			d.dir = ""
+		}
 		b.dirs[d.name] = d
 	}
 	for _, rb := range red.builds {
@@ -430,10 +434,9 @@ func (b *platformBuilder) context(p *snapshot.Platform, keys map[snapshot.Finger
 	}
 	c := snapshot.Context{Name: facts.localName, Steps: []int{i}, Withheld: withheld}
 	if d, ok := b.dirs[facts.localName]; ok {
-		switch {
-		case d.withheld:
+		if d.withheld {
 			c.Withheld = true
-		case validPath(d.dir):
+		} else {
 			c.Dir = d.dir
 		}
 	}
