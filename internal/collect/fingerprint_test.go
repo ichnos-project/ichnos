@@ -1007,6 +1007,7 @@ func FuzzReadOp(f *testing.F) {
 		}
 	}
 	f.Add([]byte(execStep(f, nil)))
+	f.Add([]byte(`{"Op":{"exec":{"meta":{"args":["x"],"env":["GPG_KEY=abcd"]}}}}`))
 	f.Add([]byte(sourceStep(f, "git://h/r#main:sub", map[string]string{"git.checksum": "x"})))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		op, err := stepDefinition(raw)
@@ -1028,11 +1029,19 @@ func FuzzReadOp(f *testing.F) {
 		if got.command.IsZero() || got.contextCommand.IsZero() || got.other.IsZero() {
 			t.Fatalf("readOp(%s) gave a zero fingerprint: %+v", op, got)
 		}
+		entries := envEntries(opTree(t, op))
+		holdsCredential := func(name string) bool {
+			return slices.ContainsFunc(entries, func(v any) bool {
+				s, _ := v.(string)
+				n, value, _ := strings.Cut(s, "=")
+				return n == name && isCredential(n, value)
+			})
+		}
 		for i, e := range got.env {
 			if i > 0 && got.env[i-1].Name >= e.Name {
 				t.Fatalf("readOp(%s) env is not sorted and distinct: %+v", op, got.env)
 			}
-			if e.Withheld != e.Value.IsZero() || (isCredentialName(e.Name) && !isPublicKeyName(e.Name) && !e.Withheld) {
+			if e.Withheld != e.Value.IsZero() || (!e.Withheld && holdsCredential(e.Name)) {
 				t.Fatalf("readOp(%s) env %+v is withheld wrongly", op, e)
 			}
 		}

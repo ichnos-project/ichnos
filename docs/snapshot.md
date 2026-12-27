@@ -77,7 +77,7 @@ Everything else that a step depends on is kept only as a fingerprint: a SHA-256 
 
 Before anything is kept or hashed, Ichnos removes:
 
-- the value of every build argument, environment variable and option whose name looks like a credential, such as `API_TOKEN`, `NPM_AUTH`, `password` or `--token`. The option and its value can be quoted strings, as in `RUN ["mysql", "--password", "x"]`. An environment variable called `GPG_KEY` or `GPG_KEYS` keeps a value that is nothing but fingerprints of 40 hexadecimal digits in upper case, unless a build argument has the same name: they are public, and every `RUN` step on the official Python and PHP images has them;
+- the value of every build argument, environment variable and option whose name looks like a credential, such as `API_TOKEN`, `NPM_AUTH`, `password` or `--token`. The option and its value can be quoted strings, as in `RUN ["mysql", "--password", "x"]`. An environment variable called `GPG_KEY` or `GPG_KEYS` keeps a value that is nothing but fingerprints of 40 hexadecimal digits in upper case, unless a credential shares 8 bytes with it, as a build argument of the same value does: they are public, and every `RUN` step on the official Python and PHP images has them;
 - every other place where the value of such a build argument or environment variable appears, unless it is shorter than 4 characters or a word such as `true`;
 - the user information and query values of URLs, and of proxy settings;
 - the values in `Authorization: ...` headers, `password: ...` lines, `-u user:password` options and similar labels;

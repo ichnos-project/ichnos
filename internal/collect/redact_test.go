@@ -2437,20 +2437,22 @@ func FuzzRedactOp(f *testing.F) {
 	})
 }
 
+// envEntries returns Op.exec.meta.env of a decoded step definition.
+func envEntries(op any) []any {
+	for _, k := range []string{"Op", "exec", "meta", "env"} {
+		m, _ := op.(map[string]any)
+		op = m[k]
+	}
+	entries, _ := op.([]any)
+	return entries
+}
+
 // checkChangedEnvWithheld checks that every entry of Op.exec.meta.env that
 // redaction changed, between the decoded definitions before and after,
 // withholds its variable in env, the snapshot's view of after.
 func checkChangedEnvWithheld(tb testing.TB, before, after any, env []snapshot.EnvVar) {
 	tb.Helper()
-	list := func(v any) []any {
-		for _, k := range []string{"Op", "exec", "meta", "env"} {
-			m, _ := v.(map[string]any)
-			v = m[k]
-		}
-		l, _ := v.([]any)
-		return l
-	}
-	b, a := list(before), list(after)
+	b, a := envEntries(before), envEntries(after)
 	if len(b) != len(a) {
 		return
 	}

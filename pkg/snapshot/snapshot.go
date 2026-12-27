@@ -290,8 +290,9 @@ type EnvVar struct {
 	// withheld.
 	Value Fingerprint `json:"value,omitzero"`
 	// Withheld is true when the name looks like a credential, or redaction
-	// changed the entry, so the value was left out. GPG_KEY and GPG_KEYS are
-	// not withheld when they hold only fingerprints of public keys.
+	// changed the entry, so the value was left out. The names GPG_KEY and
+	// GPG_KEYS do not count as a credential's when the value is nothing but
+	// fingerprints of public keys.
 	Withheld bool `json:"withheld,omitzero"`
 }
 

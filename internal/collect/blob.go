@@ -32,8 +32,7 @@ type blobReader struct {
 	scratch []byte
 	// json reads each blob in a goroutine of its own, alongside the status
 	// reader, so it shares no state with the rest of blobReader.
-	json *jsonBlobReader
-	// readJSON is json.readJSON.
+	json     *jsonBlobReader
 	readJSON func(r io.Reader, size int64) (*jsonParts, error)
 }
 
