@@ -49,6 +49,9 @@ func run(ctx context.Context, cmd *cobra.Command) (code cli.ExitCode) {
 	if exit.Hint != "" {
 		cmd.PrintErrln(exit.Hint)
 	}
+	if exit.Code == cli.ExitOK {
+		return cli.ExitInternal
+	}
 	return exit.Code
 }
 

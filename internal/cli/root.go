@@ -2,8 +2,10 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 	"runtime/debug"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -33,7 +35,25 @@ func NewRootCommand(streams Streams) *cobra.Command {
 	// cobra's own flag would also take -v.
 	cmd.Flags().Bool("version", false, "print the version")
 	cmd.AddCommand(newCompareCommand(streams))
+	checkHelpTopic(cmd)
 	return cmd
+}
+
+// checkHelpTopic makes an unknown help topic a usage error: cobra's own help
+// command succeeds for one.
+func checkHelpTopic(root *cobra.Command) {
+	root.InitDefaultHelpCmd()
+	for _, cmd := range root.Commands() {
+		if cmd.Name() != "help" {
+			continue
+		}
+		cmd.Args = func(_ *cobra.Command, args []string) error {
+			if _, rest, err := root.Find(args); err != nil || len(rest) > 0 {
+				return usageError(root, fmt.Errorf("unknown help topic %q", strings.Join(args, " ")))
+			}
+			return nil
+		}
+	}
 }
 
 func usageError(cmd *cobra.Command, err error) error {

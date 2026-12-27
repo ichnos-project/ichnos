@@ -23,6 +23,7 @@ func TestRun(t *testing.T) {
 		{"success", nil, cli.ExitOK, ""},
 		{"exit error", &cli.ExitError{Code: cli.ExitUsage, Err: errors.New("bad\nflag"), Hint: "Try this."}, cli.ExitUsage, "Error: bad\ufffdflag\nTry this.\n"},
 		{"no hint", &cli.ExitError{Code: cli.ExitNoInput, Err: errors.New("no file")}, cli.ExitNoInput, "Error: no file\n"},
+		{"empty exit error", &cli.ExitError{}, cli.ExitInternal, "Error: unknown error\n"},
 		{"any other error", errors.New("broken"), cli.ExitInternal, "Error: broken\n"},
 	}
 	for _, tt := range tests {

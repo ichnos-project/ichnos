@@ -121,6 +121,8 @@ func TestCompareExitCodes(t *testing.T) {
 		{"-v is free for later", []string{"-v"}, ExitUsage, "unknown shorthand flag"},
 		{"file named like a flag", []string{"compare", base, "--", "--help"}, ExitNoInput, "--help"},
 		{"unknown command", []string{"nope"}, ExitUsage, `unknown command "nope"`},
+		{"unknown help topic", []string{"help", "nope"}, ExitUsage, `unknown help topic "nope"`},
+		{"help topic below a command", []string{"help", "compare", "nope"}, ExitUsage, `unknown help topic "compare nope"`},
 		{"missing base", []string{"compare", missing, pr}, ExitNoInput, "missing.dockerbuild"},
 		{"missing pull request", []string{"compare", base, missing}, ExitNoInput, "missing.dockerbuild"},
 		{"directory", []string{"compare", dir, pr}, ExitNoInput, "not a regular file"},
@@ -193,7 +195,9 @@ func TestRootHelpAndVersion(t *testing.T) {
 	}{
 		{nil, "ichnos [command]"},
 		{[]string{"--help"}, "ichnos [command]"},
+		{[]string{"help"}, "ichnos [command]"},
 		{[]string{"help", "compare"}, "compare BASE PR"},
+		{[]string{"help", "help"}, "ichnos help [command]"},
 		{[]string{"--version"}, "ichnos version " + version()},
 	} {
 		var out bytes.Buffer
