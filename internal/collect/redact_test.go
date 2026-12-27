@@ -2314,6 +2314,7 @@ func FuzzRedactText(f *testing.F) {
 	f.Add("-u:\\ ", "Auth", "0", "1")
 	f.Add("-u: ", "Auth", "=", "0")
 	f.Add("RUN f(", "password", "hunter2", ")")
+	f.Add("", "GPG_KEY", strings.Repeat("A1", 20), "")
 	f.Fuzz(func(t *testing.T, prefix, name, value, suffix string) {
 		text := prefix + name + "=" + value + suffix
 		var withheld bool
@@ -2328,7 +2329,7 @@ func FuzzRedactText(f *testing.F) {
 		checkQuotedOption(t, name, value)
 		checkURLToken(t, value)
 		checkKnownValue(t, prefix, value, suffix)
-		if !isCredentialName(name) || value == "" || !validName(name) {
+		if !isCredential(name, value) || value == "" || !validName(name) {
 			return
 		}
 		if prefix != "" && isNameByte(prefix[len(prefix)-1]) {

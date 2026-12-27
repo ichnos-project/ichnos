@@ -141,10 +141,12 @@ func (b *blobReader) readBlob(ctx context.Context, r io.Reader, size int64) (*bl
 	switch {
 	case err != nil:
 		return nil, err
+	case errors.Is(jsonErr, ErrInternal):
+		return nil, jsonErr
 	case out.statusErr != nil && !errors.Is(out.statusErr, ErrMalformedRecord):
 		return nil, out.statusErr
 	}
-	if _, ok := errors.AsType[*LimitError](jsonErr); ok || errors.Is(jsonErr, ErrInternal) {
+	if _, ok := errors.AsType[*LimitError](jsonErr); ok {
 		return nil, jsonErr
 	}
 	return out, nil

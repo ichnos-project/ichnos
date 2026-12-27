@@ -512,6 +512,25 @@ func TestJSONPanicIsAnError(t *testing.T) {
 	}
 }
 
+// TestJSONPanicHidesALimit checks that a failure of Ichnos itself is not
+// reported as a fault of the record.
+func TestJSONPanicHidesALimit(t *testing.T) {
+	lim := testLimits()
+	lim.vertices = 1
+	data := vertices(update{digest: "a", name: "(" + strings.Repeat("n", 2*pipeChunk)}, update{digest: "b"})
+	b := newBlobReader(lim)
+	if _, err := b.readBlob(t.Context(), bytes.NewReader(data), int64(len(data))); !isLimit("vertices")(err) {
+		t.Fatalf("readBlob() error = %v, want LimitError", err)
+	}
+	b.readJSON = func(io.Reader, int64) (*jsonParts, error) {
+		regexp.MustCompile(string(data))
+		return &jsonParts{}, nil
+	}
+	if _, err := b.readBlob(t.Context(), bytes.NewReader(data), int64(len(data))); !errors.Is(err, ErrInternal) {
+		t.Errorf("readBlob() error = %v, want ErrInternal", err)
+	}
+}
+
 // TestUnlistedBlobOverALimitFails checks that a blob the manifest does not
 // list still counts against the limits that every blob of a record shares,
 // so that where it sits in the archive cannot change the result.
