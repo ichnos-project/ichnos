@@ -1,0 +1,2398 @@
+== cause-cache-not-used ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 0,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY go.mod go.sum ./",
+            "lines": {
+              "start": 3,
+              "end": 3
+            }
+          },
+          "cause": "cache-not-used",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 900
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== cause-earlier-miss-without-one ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "earlier-miss",
+          "follows": 7,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 0
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== cause-evicted ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "evicted",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== cause-import-failed ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "all-imports-failed",
+    "imports": [
+      "gha",
+      "registry"
+    ],
+    "failedImports": 2,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 850,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 0,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY go.mod go.sum ./",
+            "lines": {
+              "start": 3,
+              "end": 3
+            }
+          },
+          "cause": "cache-import-failed",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 900
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== cause-incomplete-cache ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "incomplete-cache",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== cause-incomplete-cache-no-import ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "incomplete-cache",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== cause-no-cache ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "no-import",
+    "imports": [],
+    "failedImports": 0,
+    "noCache": true,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY go.mod go.sum ./",
+            "lines": {
+              "start": 3,
+              "end": 3
+            }
+          },
+          "cause": "no-cache",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 900
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== cause-no-import ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "no-import",
+    "imports": [],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 0,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY go.mod go.sum ./",
+            "lines": {
+              "start": 3,
+              "end": 3
+            }
+          },
+          "cause": "no-cache-import",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 900
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== cause-unknown-value ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "later-cause",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 0
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== change-added ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "added",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== change-base-image ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "base-image",
+              "step": {
+                "text": "FROM golang:1.27",
+                "lines": {
+                  "start": 1,
+                  "end": 1
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== change-environment ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "environment",
+              "name": "BUILD_ID",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== change-instruction ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "instruction",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== change-moved ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "moved",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== change-none ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 0
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== change-other-field ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "other-field",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== change-remote-source ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "remote-source",
+              "step": {
+                "text": "ADD https://example.com/tool.tgz /opt/",
+                "lines": {
+                  "start": 4,
+                  "end": 4
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== change-removed ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "removed",
+              "step": {
+                "text": "RUN go vet ./...",
+                "lines": {
+                  "start": 4,
+                  "end": 4
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== change-unknown-value ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "later-change",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== changes-more-than-one ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "environment",
+              "name": "A",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "B",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "C",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "D",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "E",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "F",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "G",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 0
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== changes-not-examined ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "environment",
+              "name": "A",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [
+            "not-examined"
+          ],
+          "millis": 0
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== changes-omitted ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "environment",
+              "name": "A",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "B",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "C",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "D",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "E",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "F",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "G",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 3,
+          "possible": [],
+          "millis": 0
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== changes-omitted-after-one ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "environment",
+              "name": "A",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 3,
+          "possible": [],
+          "millis": 0
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== compared-no-platforms ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [],
+  "notCompared": []
+}
+== no-hits-or-misses ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 0,
+      "misses": []
+    }
+  ],
+  "notCompared": []
+}
+== no-misses ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 9,
+      "misses": []
+    }
+  ],
+  "notCompared": []
+}
+== several-platforms-and-misses ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha",
+      "registry"
+    ],
+    "failedImports": 1,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 2340,
+    "exportMillis": 61000
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 2,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        },
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "earlier-miss",
+          "follows": 0,
+          "changes": [
+            {
+              "kind": "environment",
+              "name": "MODE",
+              "step": {
+                "text": "RUN go build ./...",
+                "lines": {
+                  "start": 6,
+                  "end": 6
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 80000
+        },
+        {
+          "step": {
+            "text": "RUN go test ./...",
+            "lines": {
+              "start": 7,
+              "end": 7
+            }
+          },
+          "cause": "earlier-miss",
+          "follows": 0,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 3700000
+        },
+        {
+          "step": {
+            "text": "RUN apk add curl && rm -rf /tmp",
+            "lines": {
+              "start": 10,
+              "end": 12
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "base-image",
+              "step": {
+                "text": "FROM alpine",
+                "lines": {
+                  "start": 9,
+                  "end": 9
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 5000
+        },
+        {
+          "step": {
+            "text": "RUN true",
+            "lines": {
+              "start": 13,
+              "end": 13
+            }
+          },
+          "cause": "earlier-miss",
+          "follows": 3,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 0
+        }
+      ]
+    },
+    {
+      "platform": "linux/arm64",
+      "hits": 7,
+      "misses": []
+    }
+  ],
+  "notCompared": [
+    "linux/s390x"
+  ]
+}
+== status-base-no-steps ==
+{
+  "schemaVersion": 1,
+  "status": "base-no-steps",
+  "baseProvenance": "missing",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [],
+  "notCompared": []
+}
+== status-both-no-steps ==
+{
+  "schemaVersion": 1,
+  "status": "base-no-steps",
+  "baseProvenance": "no-steps",
+  "prProvenance": "missing",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [],
+  "notCompared": []
+}
+== status-fingerprints ==
+{
+  "schemaVersion": 1,
+  "status": "fingerprint-versions-differ",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [],
+  "notCompared": []
+}
+== status-no-common-platform ==
+{
+  "schemaVersion": 1,
+  "status": "no-common-platform",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [],
+  "notCompared": [
+    "linux/amd64",
+    "linux/arm64"
+  ]
+}
+== status-no-steps-no-state ==
+{
+  "schemaVersion": 1,
+  "status": "pr-no-steps",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [],
+  "notCompared": []
+}
+== status-pr-no-steps ==
+{
+  "schemaVersion": 1,
+  "status": "pr-no-steps",
+  "baseProvenance": "read",
+  "prProvenance": "unsupported",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [],
+  "notCompared": []
+}
+== status-unknown-value ==
+{
+  "schemaVersion": 1,
+  "status": "later-status",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [],
+  "notCompared": []
+}
+== text-already-shortened ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "environment",
+              "name": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN…",
+              "step": {
+                "text": "ENV N=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…",
+                "lines": {
+                  "start": 4,
+                  "end": 4
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 0
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-changes-later-miss ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY go.mod go.sum ./",
+            "lines": {
+              "start": 3,
+              "end": 3
+            }
+          },
+          "cause": "evicted",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 0
+        },
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "other-field",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-filter-no-names ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "no-cache-filter"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-ignore-patterns ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "ignore-patterns"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-incomplete-cache-no-import ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-no-cache-filter ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [
+      "builder",
+      "test"
+    ],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "no-cache-filter"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-none-left ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-not-examined ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "other-field",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            }
+          ],
+          "omittedChanges": 12,
+          "possible": [
+            "not-examined"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-only-changes ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "instruction",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-remote-source ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "remote-source"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-source-content ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-unknown-value ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "later-possible"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-with-changes ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "other-field",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [
+            "remote-source",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-with-many-changes ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "environment",
+              "name": "A",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "B",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "C",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "D",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "E",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "F",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            },
+            {
+              "kind": "environment",
+              "name": "G",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== unknown-withheld-input ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      "gha"
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "withheld-input"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}

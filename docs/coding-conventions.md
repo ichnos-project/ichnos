@@ -87,7 +87,7 @@ Build records, snapshots, reports, configuration files, CI events and API respon
 * Open files under a directory through `os.Root`, check names taken from data with `filepath.IsLocal`, and reject a symlinked configuration file. Never check a path and then open it separately.
 * Read an archive with one size budget shared by all entries, and reject symlinks, unsupported entry types and size mismatches.
 * Never decode untrusted JSON into `map[string]any`, `[]any`, or a slice or map of any type without a limit on its length: decoded that way, a value can take about 70 times its size in memory. Read it as a stream with `encoding/json/jsontext`, and check each limit before keeping another element.
-* Escape text for where it goes, in one package per destination. Markdown: put untrusted text in code spans fenced by more backticks than it contains, and neutralize `@` mentions. Terminal: strip control and bidirectional characters. GitHub workflow commands: escape them, and cap annotations and summary size.
+* Escape text for where it goes, in one package per destination. Markdown: cut long runs of backticks in untrusted text, because GitHub opens no code span with a fence over 80 backticks, then put it in code spans fenced by more backticks than it contains, and neutralize `@` mentions. Terminal: strip control and bidirectional characters. GitHub workflow commands: escape them, and cap annotations and summary size.
 * Give every parser of untrusted input a fuzz test, seeded from `testdata/`, that checks properties rather than only the absence of a panic.
 
 ## Secrets
