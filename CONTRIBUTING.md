@@ -73,11 +73,12 @@ You will need:
 
 | Command | Description |
 |---|---|
+| `make build` | Build `ichnos` into `bin/` |
 | `make test` | Run the tests, with the race detector |
 | `make fuzz` | Run each fuzz test for a fixed number of inputs, as CI does |
 | `make lint` | Run `golangci-lint` |
 
-Ichnos has no command yet. `make build`, `make test-e2e` and `make generate` arrive with it, and the end-to-end tests will need Docker with Buildx or a BuildKit daemon.
+`make test-e2e` and `make generate` do not exist yet. The end-to-end tests will need Docker with Buildx or a BuildKit daemon.
 
 Generated files are committed. Regenerate the artwork with `python3 hack/artwork/generate.py` instead of editing it.
 

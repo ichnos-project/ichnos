@@ -1,4 +1,7 @@
-.PHONY: test fuzz lint
+.PHONY: build test fuzz lint
+
+build:
+	go build -o bin/ ./cmd/ichnos
 
 test:
 	go test -race ./...

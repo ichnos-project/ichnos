@@ -15,7 +15,11 @@ func TestOpenRegularRejectsSpecialFiles(t *testing.T) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatalf("Mkfifo() error = %v", err)
 	}
-	for _, path := range []string{fifo, "/dev/null"} {
+	for path, want := range map[string]error{
+		fifo:                             ErrNotRegularFile,
+		"/dev/null":                      ErrNotRegularFile,
+		filepath.Join(fifo, "in-a-pipe"): syscall.ENOTDIR,
+	} {
 		t.Run(path, func(t *testing.T) {
 			done := make(chan error, 1)
 			go func() {
@@ -27,8 +31,8 @@ func TestOpenRegularRejectsSpecialFiles(t *testing.T) {
 			}()
 			select {
 			case err := <-done:
-				if !errors.Is(err, ErrNotRegularFile) {
-					t.Fatalf("openRegular(%q) error = %v, want ErrNotRegularFile", path, err)
+				if !errors.Is(err, want) {
+					t.Fatalf("openRegular(%q) error = %v, want %v", path, err, want)
 				}
 			case <-time.After(10 * time.Second):
 				t.Fatalf("openRegular(%q) blocked", path)
