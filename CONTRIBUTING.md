@@ -74,6 +74,7 @@ You will need:
 | Command | Description |
 |---|---|
 | `make build` | Build `ichnos` into `bin/` |
+| `make build-platforms` | Check that `ichnos` builds for every platform that has a release, without keeping the binaries |
 | `make test` | Run the tests, with the race detector |
 | `make fuzz` | Run each fuzz test for a fixed number of inputs, as CI does |
 | `make lint` | Run `golangci-lint` |

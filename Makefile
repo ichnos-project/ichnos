@@ -1,7 +1,13 @@
-.PHONY: build test test-go test-scripts fuzz fuzz-collect fuzz-rest lint vuln
+.PHONY: build build-platforms test test-go test-scripts fuzz fuzz-collect fuzz-rest lint vuln
 
 build:
 	go build -o bin/ ./cmd/ichnos
+
+# The platforms of .goreleaser.yaml.
+build-platforms:
+	set -e; for os in linux darwin windows; do for arch in amd64 arm64; do \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -o /dev/null ./cmd/ichnos; \
+	done; done
 
 test: test-go test-scripts
 

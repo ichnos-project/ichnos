@@ -85,7 +85,13 @@ cosign verify-blob checksums.txt \
 4. The workflow builds, signs and attests every artifact, attaches them to a draft release, checks that the draft holds exactly those files and publishes it. The release notes are generated from the Conventional Commit titles of the merged pull requests.
 5. A maintainer adds every fixed vulnerability to the release notes, with its CVE identifier where one exists.
 
-If a run fails before it publishes, fix the cause. Re-run it if the tag is still right; otherwise tag the next version. The assets and tag of a published release cannot be changed, and its tag name cannot be used again.
+If a run fails before it publishes, fix the cause. Re-run it if the tag is still right; otherwise tag the next version. The assets and tag of a published release cannot be changed, and its tag name cannot be used again, even after the release is deleted.
+
+If a run fails while it publishes or after, the error says what to do. When it says to check the release by hand, look at the releases page first:
+
+* If the release is still a draft, re-run the failed job.
+* If it is public and marked immutable, download every asset, verify the signature of `checksums.txt` as in [Verifying a Release](#verifying-a-release), and run `sha256sum -c checksums.txt` for the archives and SBOMs. The release must hold no other file than those, `checksums.txt` and `checksums.txt.sigstore.json`, apart from the source code that GitHub adds. When all of this passes, the release is good, and nothing is left to do. When something fails, delete the release and tag the next version.
+* If it is public and not marked immutable, delete it, enable release immutability and re-run the failed job.
 
 A tag push runs the `release.yml` of the tagged commit, so the checks in that file cannot stop someone who can push tags. Rulesets that restrict who can create, move and delete `v*` tags, and a required reviewer on the `release` environment, are therefore required. So is release immutability in the repository settings: the workflow can only check it once the release is public.
 
