@@ -1,7 +1,7 @@
 # What a Snapshot Holds
 
 > [!IMPORTANT]
-> Ichnos is not released yet, and no command writes `snapshot.json` yet. This page describes schema version 1, which may change before the first release.
+> Ichnos is not released yet, and no command writes `snapshot.json` yet. This page describes version 1 of the schema and of the fingerprint rules. Both may change before the first release and stay at version 1 until then.
 
 A snapshot is Ichnos's record of one build: the steps it ran, whether each one used the cache, and fingerprints of what each one depends on. Ichnos takes it from BuildKit's build record, removes credentials first, and compares two snapshots to explain a cache miss. Baselines are stored as snapshots, so a snapshot can end up in a cache or an artifact that other people can read.
 
@@ -98,7 +98,7 @@ Redaction cannot recognize every credential. A token used alone as the user name
 - what comes after a space in an option or assignment that is quoted as a whole, as in `"--password=a b"` and `"API_TOKEN=a b"`, or in an option's value in escaped quotes, as in `sh -c "tool --password \"a b\""`;
 - what comes after a space in a `user:password` value that joins several quoted strings and commands.
 
-Some text looks like a credential and is kept because it is none: public key fingerprints in `GPG_KEY` and `GPG_KEYS`, a key ID in upper case or a variable after `gpg --recv-keys`, the Erlang release in `OTP_VERSION`, and what follows the `-u` in `date -u +%H:%M` and `$(id -u):$(id -g)`. Only these exact forms are kept, and in quotes only when the quotes hold nothing else and no other quotes come before them. Text that is as harmless in another form is withheld, as in `"built $(date -u +%H:%M)"` and `--user=1000:1000`.
+Some text looks like a credential and is kept because it is none: public key fingerprints in `GPG_KEY` and `GPG_KEYS`, a key ID in upper case or a variable after `--recv-keys`, which `gpg` and `apt-key` take, the Erlang release in `OTP_VERSION`, and what follows the `-u` in `date -u +%H:%M` and `$(id -u):$(id -g)`. Only these exact forms are kept, and in quotes only when the quotes hold nothing else and no other quotes come before them. Text that is as harmless in another form is withheld, as in `"built $(date -u +%H:%M)"` and `--user=1000:1000`.
 
 To keep credentials out of build records, and so out of snapshots:
 

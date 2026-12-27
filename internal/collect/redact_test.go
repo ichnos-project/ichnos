@@ -1593,6 +1593,8 @@ func TestRedactText(t *testing.T) {
 		{"RUN gpg --recv-keys " + strings.Repeat("A1", 20) + " B2", "RUN gpg --recv-keys " + strings.Repeat("A1", 20) + " B2", false},
 		{"RUN gpg --recv-key " + strings.Repeat("A1", 20), "RUN gpg --recv-key " + strings.Repeat("A1", 20), false},
 		{"RUN gpg --recv-keys=0xABCD1234", "RUN gpg --recv-keys=0xABCD1234", false},
+		{"RUN apt-key adv --recv-keys ABCD1234", "RUN apt-key adv --recv-keys ABCD1234", false},
+		{"RUN apt-key adv --recv-keys abcdefgh", "RUN apt-key adv --recv-keys ***", true},
 		{`RUN ["gpg", "--recv-keys", "ABCD1234"]`, `RUN ["gpg", "--recv-keys", "ABCD1234"]`, false},
 		{`RUN gpg --recv-keys "$GPG_KEY"`, `RUN gpg --recv-keys "$GPG_KEY"`, false},
 		{"RUN gpg --recv-keys ${key}", "RUN gpg --recv-keys ${key}", false},
@@ -2497,6 +2499,8 @@ func FuzzRedactText(f *testing.F) {
 	f.Add(" ", "Auth", ">", " ")
 	f.Add("'password' => 'a b', user[password]=x ", "OTP", ">", " x")
 	f.Add("date -u +%H:%M $(id -u):$(id -g) gpg --recv-keys ", "OAUTH", "x", "")
+	f.Add("", "TOKEN", "curl", "")
+	f.Add("", "TOKEN", "--user", "")
 	f.Fuzz(func(t *testing.T, prefix, name, value, suffix string) {
 		text := prefix + name + "=" + value + suffix
 		var withheld bool
@@ -2577,11 +2581,14 @@ func checkQuotedLabel(t *testing.T, name, value string) {
 // one joined to other short options.
 func checkUserPassword(t *testing.T, password string) {
 	t.Helper()
-	if len(password) < 4 || strings.ContainsAny(password, " \t\r\n\"'\\*") || strings.Contains(urlUser, password) {
+	if len(password) < 4 || strings.ContainsAny(password, " \t\r\n\"'\\*") {
 		return
 	}
 	for _, option := range []string{"-u ", "-u", "-fsSLu ", "-4U ", "--user ", "--user=", "--proxy-user="} {
 		text := "curl " + option + urlUser + ":" + password + " x"
+		if strings.Count(text, password) != 1 {
+			continue
+		}
 		var withheld bool
 		if got := (scrubber{}).text(text, &withheld); strings.Contains(got, password) || !withheld {
 			t.Errorf("text(%q) = %q, %v, want no %q and true", text, got, withheld, password)

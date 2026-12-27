@@ -68,7 +68,7 @@ A date is when the decision was made or first written down. To change a decision
 | 2026-12-25 | An `unknown` cause comes with the causes that are left | Two build records do not hold what a copied file contained, so `ichnos compare` often cannot decide | A bare `unknown`, or a guess |
 | 2026-12-25 | Name a cause only when the two records rule out every other one. Otherwise the cause is `unknown`, and the changes found are still listed | A wrong cause sends people after the wrong fix, and costs more trust than `unknown` | Naming the likeliest cause |
 | 2026-12-27 | Keep the value of `GPG_KEY` and `GPG_KEYS` when it is nothing but public key fingerprints in upper case | The official Python and PHP images set them, so every `RUN` step on those images was withheld and its miss `unknown` | Withholding every name that looks like a credential |
-| 2026-12-27 | Keep a few more harmless values that look like credentials: `OTP_VERSION`, key IDs after `gpg --recv-keys`, and exact forms of `date -u` and `$(id -u):$(id -g)` | The official Erlang images set `OTP_VERSION`, and the others are common in `RUN` steps, whose misses were `unknown` | Reading the shell's quoting to keep more forms, where a mistake shows a password |
+| 2026-12-27 | Keep a few more harmless values that look like credentials: `OTP_VERSION`, key IDs after `--recv-keys` in any command, and exact forms of `date -u` and `$(id -u):$(id -g)` | The official Erlang images set `OTP_VERSION`, and the others are common in `RUN` steps, whose misses were `unknown` | Reading the shell's quoting to keep more forms, where a mistake shows a password |
 
 ### Project
 
