@@ -880,10 +880,14 @@ func TestPublicKeyIDs(t *testing.T) {
 			t.Errorf("a step with %q is withheld: %v, want %v", tt.entry, step.Withheld, !tt.public)
 		}
 		name, _, _ := strings.Cut(tt.entry, "=")
-		for _, e := range s.Platforms[0].Environments[step.Environment] {
-			if e.Name == name && e.Withheld == tt.public {
-				t.Errorf("%q is withheld: %v, want %v", tt.entry, e.Withheld, !tt.public)
-			}
+		vars := s.Platforms[0].Environments[step.Environment]
+		i := slices.IndexFunc(vars, func(e snapshot.EnvVar) bool { return e.Name == name })
+		if i < 0 {
+			t.Errorf("the environment has no entry for %q", tt.entry)
+			continue
+		}
+		if vars[i].Withheld == tt.public {
+			t.Errorf("%q is withheld: %v, want %v", tt.entry, vars[i].Withheld, !tt.public)
 		}
 	}
 }
