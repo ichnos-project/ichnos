@@ -85,6 +85,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | `source-content` | A file that the step, or a step before it, copies or mounts may have changed, or the step reads another path in the same source, stage or image, and the content there may differ. |
 | `ignore-patterns` | The `.dockerignore` patterns changed, which may change what the step, or a step before it, copies. |
 | `remote-source` | The content of a remote `ADD` or a Git source may have changed, or the step reads another path in it or reads it with other options, such as `--keep-git-dir`. A step before this one may be the one that reads it. |
+| `no-cache` | The build ran with `--no-cache`, which may cover the step. |
 | `no-cache-filter` | A `--no-cache-filter` may cover the step. |
 | `withheld-input` | The build record does not identify an input of the step, or of a step before it, such as an image that `--build-context` names without a digest. Or redaction removed that input, or hides whether a line before the step changed. |
 | `not-examined` | Something may have changed that `changes` does not name: a limit stopped the comparison, or something before the step differs and the records do not say what, or whether it matters. |

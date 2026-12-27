@@ -259,7 +259,7 @@ func TestCauseOfUnchangedStep(t *testing.T) {
 		{name: "filter, redaction after a WORKDIR", records: filtered, steps: []snapshot.Step{with(file("WORKDIR ***", missed, 0), withheld)}, want: "unknown withheld-input incomplete-cache"},
 		{name: "no cache, WORKDIR", records: ignored, steps: workdir, want: "incomplete-cache"},
 		{name: "no cache and no import, WORKDIR", records: records{noCache: everything}, steps: workdir, want: "no-cache-import"},
-		{name: "no cache, file step of an ONBUILD instruction", records: ignored, steps: trigger, want: "unknown incomplete-cache"},
+		{name: "no cache, file step of an ONBUILD instruction", records: ignored, steps: trigger, want: "unknown no-cache incomplete-cache"},
 		{name: "filter", records: filtered, steps: runs, want: "unknown no-cache-filter incomplete-cache"},
 		{name: "filter with no import", records: records{noCache: filter}, steps: runs, want: "unknown no-cache-filter incomplete-cache"},
 		{name: "filter, local content", records: filtered, steps: copies, want: "unknown no-cache-filter source-content incomplete-cache"},
@@ -274,7 +274,7 @@ func TestCauseOfUnchangedStep(t *testing.T) {
 		},
 		{
 			name: "no cache, and an ONBUILD instruction with a change", records: ignored, steps: []snapshot.Step{with(trigger[0], command("other"))}, baseRead: trigger,
-			want: "unknown other-field@2 source-content incomplete-cache",
+			want: "unknown other-field@2 no-cache source-content incomplete-cache",
 		},
 		{name: "filter, file step of an ONBUILD instruction", records: filtered, steps: trigger, want: "unknown no-cache-filter incomplete-cache"},
 	} {

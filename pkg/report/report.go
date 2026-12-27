@@ -215,6 +215,9 @@ const (
 	// PossibleRemoteSource is a download or a Git repository that the step, or
 	// a step before it, reads.
 	PossibleRemoteSource Possible = "remote-source"
+	// PossibleNoCache is a --no-cache that may cover the step: the records do not
+	// say whether BuildKit applies it to the step's instruction.
+	PossibleNoCache Possible = "no-cache"
 	// PossibleNoCacheFilter is a --no-cache-filter that may cover the step. A
 	// snapshot does not say which stage a step is in.
 	PossibleNoCacheFilter Possible = "no-cache-filter"

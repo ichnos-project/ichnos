@@ -264,8 +264,11 @@ func (e *explainer) unproven(c *compare.Step, ev *evidence) (report.Cause, []rep
 		// Something before the step differs, and nothing above says what.
 		possible = append(possible, report.PossibleNotExamined)
 	}
+	if e.cache.NoCache && obeys == sometimes {
+		possible = slices.Insert(possible, 0, report.PossibleNoCache)
+	}
 	switch {
-	case len(possible) > 0 || changed || e.cache.NoCache && obeys == sometimes:
+	case len(possible) > 0 || changed:
 		return report.CauseUnknown, append(possible, report.PossibleIncompleteCache)
 	case e.cache.State == report.CacheNoImport:
 		return report.CauseNoCacheImport, possible

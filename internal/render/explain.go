@@ -76,11 +76,9 @@ const (
 
 func incompleteAdvice(cache *report.Cache) string {
 	switch {
-	case cache.NoCache:
-		return "The build was asked not to use the cache, which may cover this step. " + noCacheAdvice
 	case cache.State == report.CacheAllFailed:
 		return importFailed + " " + importFailedAdvice
-	case cache.State == report.CacheNotUsed:
+	case cache.State == report.CacheNotUsed && !cache.NoCache:
 		return cacheNotUsed + " " + cacheNotUsedAdvice
 	case cache.FailedImports > 0:
 		return "At least one cache import of this build failed. " + importFailedAdvice
@@ -117,6 +115,8 @@ func possibleText(p report.Possible, cache *report.Cache) string {
 		return "The `.dockerignore` patterns changed, which may change the files that this step, or a step before it, copies. Check what the new patterns let in or leave out."
 	case report.PossibleRemoteSource:
 		return "The content that this step, or a step before it, gets from a URL or a Git repository may have changed. Check whether that address always gives the same content."
+	case report.PossibleNoCache:
+		return "The build was asked not to use the cache, which may cover this step. " + noCacheAdvice
 	case report.PossibleNoCacheFilter:
 		if len(cache.NoCacheStages) == 0 {
 			return "A `--no-cache-filter` may cover this step. Check which stages it names."
