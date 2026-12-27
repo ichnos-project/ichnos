@@ -151,3 +151,5 @@ jobs:
           gh release edit "$GITHUB_REF_NAME" --draft=false --verify-tag
           # Assets can change until the release is published, and never after.
           assets_match || fail "The published assets are not the ones this run built. Delete the release."
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .immutable) == true ]] ||
+            fail "The release can still be changed. Delete it, enable release immutability and run this again."

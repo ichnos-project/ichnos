@@ -73,8 +73,8 @@ Or check the signature of the checksums, then the archive:
 cosign verify-blob checksums.txt \
   --bundle checksums.txt.sigstore.json \
   --certificate-identity https://github.com/ichnos-project/ichnos/.github/workflows/release.yml@refs/tags/v0.1.0 \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
-sha256sum --check --ignore-missing checksums.txt
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com &&
+  grep ' ichnos_0.1.0_linux_amd64.tar.gz$' checksums.txt | sha256sum -c -
 ```
 
 ## Creating a Release
@@ -87,7 +87,7 @@ sha256sum --check --ignore-missing checksums.txt
 
 If a run fails before it publishes, fix the cause. Re-run it if the tag is still right; otherwise tag the next version. The assets and tag of a published release cannot be changed, and its tag name cannot be used again.
 
-A tag push runs the `release.yml` of the tagged commit, so the checks in that file cannot stop someone who can push tags. Rulesets that restrict who can create, move and delete `v*` tags, and a required reviewer on the `release` environment, are therefore required.
+A tag push runs the `release.yml` of the tagged commit, so the checks in that file cannot stop someone who can push tags. Rulesets that restrict who can create, move and delete `v*` tags, and a required reviewer on the `release` environment, are therefore required. So is release immutability in the repository settings: the workflow can only check it once the release is public.
 
 A new maintainer's signing key is added to the release workflow in a pull request. Tags on a `release-x.y` branch are refused until the workflow allows that branch.
 
