@@ -79,6 +79,7 @@ A date is when the decision was made or first written down. To change a decision
 | 2026-12-25 | Match the plan to the size of the change | A one-line fix does not need a design document | The full plan for every change |
 | 2026-12-25 | Review once, except for secrets and untrusted input, and leave nits to the maintainer | Reviewers asked for problems always find some, and fixing all of them adds needless code | Repeating the review until it finds nothing |
 | 2026-12-25 | Block agents from commands that discard work | Files that git does not track cannot be recovered | Relying on written instructions |
+| 2026-12-27 | Run `govulncheck` on every pull request, at an exact version set in the Makefile | The conventions require a clean result, and nothing checked it. A new advisory can fail a pull request that did not cause it | Adding it to `go.mod` |
 
 ## Open Questions
 

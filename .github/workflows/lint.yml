@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  tools:
-    name: Tools
+  go-tests:
+    name: Go tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -22,16 +22,66 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: 1.27.3
+          go-version-file: go.mod
           cache: false
       - name: Test
-        run: make test
+        run: make test-go
+
+  fuzz:
+    name: Fuzz (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [fuzz-collect, fuzz-rest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: Fuzz
-        run: make fuzz
+        env:
+          TARGET: ${{ matrix.target }}
+        run: make "$TARGET"
+
+  checks:
+    name: Scripts, lint and vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test the scripts
+        run: make test-scripts
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15.0
           skip-cache: true
+      - name: Check for known vulnerabilities
+        run: make vuln
+
+  # The branch ruleset requires this name. Without always(), a failed job would
+  # skip this one, and GitHub counts a skipped required check as passed.
+  tools:
+    name: Tools
+    if: always()
+    needs: [go-tests, fuzz, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check that every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'map_values(.result) | ., all(.[]; . == "success")' <<< "$NEEDS"
 
   workflows:
     name: Workflows

@@ -13,7 +13,7 @@
 
 # Ichnos
 
-Ichnos is a command-line tool and CI integration that explains why a container build missed its cache. It compares a pull request's BuildKit build with the latest build of its base branch, finds the first step that missed the cache, and names what changed: the instruction, a build argument, the base image, or the files the pull request changed. It also checks the cache setup and reports how many minutes each miss costs.
+Ichnos is a command-line tool that explains why a container build missed its cache. It compares a pull request's BuildKit build with a build of its base branch, finds the first step that missed the cache, and names what changed when the build records show it: the instruction, an environment variable or the base image. It also reports how long the steps that missed ran. Naming the changed files, checking the cache setup and a CI integration are planned.
 
 > [!IMPORTANT]
 > Ichnos is in early development, and nothing is released yet. See the [roadmap](ROADMAP.md).
@@ -21,10 +21,10 @@ Ichnos is a command-line tool and CI integration that explains why a container b
 ## Why Ichnos?
 
 - Docker's build summary and hosted builders report cache hit rates and timings, but not why a step missed the cache. Build systems such as Gradle Develocity and BuildBuddy explain cache misses by comparing two builds; Ichnos brings that to container builds.
-- Ichnos uses the pull request's diff to name the changed files behind a `COPY` miss, after `.dockerignore` for a local build context. BuildKit applies no `.dockerignore` to a Git context.
-- Every explanation lists the evidence behind it and a confidence level. When the evidence is not enough, Ichnos reports "unknown" rather than guessing.
+- Ichnos will use the pull request's diff to name the changed files behind a `COPY` miss, after `.dockerignore` for a local build context. BuildKit applies no `.dockerignore` to a Git context.
+- Every explanation rests on evidence in the build records. Confidence levels are planned. When the evidence is not enough, Ichnos reports "unknown" rather than guessing.
 - Ichnos needs no changes to your build. It reads the build records BuildKit already keeps, which `docker/build-push-action` uploads by default.
-- Ichnos is safe on pull requests from forks: the job that comments never runs pull request code, and the jobs that run pull request code never get a write token.
+- The planned CI integration is safe on pull requests from forks: the job that comments never runs pull request code, and the jobs that run pull request code never get a write token.
 
 ## Getting Started
 
@@ -54,7 +54,7 @@ The planned setup in CI is described in:
 
 ## How It Works
 
-Ichnos reads the build record BuildKit keeps for every build and removes secrets from it. It matches each step with the same step in the base branch's build, by its Dockerfile instruction, and finds the first step that missed the cache without being explained by the pull request's own changes. It then checks the cache setup against rules that fire only on evidence, and reports the result as a pull request comment, JSON, SARIF or OpenTelemetry data. By default it never fails a build.
+Ichnos reads the build record BuildKit keeps for every build and removes secrets from it. It matches each step with the same step in the base branch's build, by its Dockerfile instruction, and finds the first step that missed the cache. It reports the result as Markdown or JSON. A cache miss never makes it fail. Later releases will also check the cache setup against rules that fire only on evidence, and report as a pull request comment, SARIF or OpenTelemetry data.
 
 An example of the planned pull request comment:
 

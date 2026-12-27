@@ -10,6 +10,11 @@ Ichnos runs in two workflows, the pattern GitHub recommends for commenting safel
 
 ## Build Workflow
 
+Pin every action to a full commit SHA, with its version in a comment.
+
+> [!WARNING]
+> `docker/build-push-action` uploads a build record by default. The record can hold build argument values and signed URLs, and anyone who can read the repository can download it. Pass credentials as [BuildKit secrets](https://docs.docker.com/build/ci/github-actions/secrets/), never as build arguments.
+
 ```yaml
 # .github/workflows/build.yml: runs pull request code, so it gets no write access
 name: build
@@ -24,16 +29,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@<full-commit-sha>             # pin every action to a full commit SHA
+      - uses: actions/checkout@<full-commit-sha> # vX.Y.Z
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@<full-commit-sha>
-      - uses: docker/build-push-action@<full-commit-sha>     # uploads a build record by default
+      - uses: docker/setup-buildx-action@<full-commit-sha> # vX.Y.Z
+      - uses: docker/build-push-action@<full-commit-sha> # vX.Y.Z
         with:
           context: .
           cache-from: type=gha
           cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
-      - uses: ichnos-project/ichnos-action/check@<full-commit-sha>
+      - uses: ichnos-project/ichnos-action/check@<full-commit-sha> # vX.Y.Z
         # On pushes to main this saves the baseline; on pull requests it writes report.json.
 ```
 
@@ -55,7 +60,7 @@ jobs:
       actions: read
       pull-requests: write
     steps:
-      - uses: ichnos-project/ichnos-action/comment@<full-commit-sha>
+      - uses: ichnos-project/ichnos-action/comment@<full-commit-sha> # vX.Y.Z
         # Checks report.json against its schema, then updates a single comment.
 ```
 

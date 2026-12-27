@@ -77,6 +77,7 @@ You will need:
 | `make test` | Run the tests, with the race detector |
 | `make fuzz` | Run each fuzz test for a fixed number of inputs, as CI does |
 | `make lint` | Run `golangci-lint` |
+| `make vuln` | Check for known vulnerabilities in the code that Ichnos calls, with `govulncheck` |
 
 `make test-e2e` and `make generate` do not exist yet. The end-to-end tests will need Docker with Buildx or a BuildKit daemon.
 
@@ -135,7 +136,7 @@ If you forgot to do this and have not yet pushed your changes to the remote repo
 
 When you submit your pull request, or you push new commits to it, our automated systems will run some checks on your new code. We require that your pull request passes these checks, but we also have more criteria than just that before we can accept and merge it. We recommend that you check the following things locally before you submit your code:
 
-* `make test` and `make lint` pass
+* `make test`, `make lint` and `make vuln` pass
 * New behavior has tests, and golden files change only where output changed on purpose
 * New comments follow the [Comments](docs/coding-conventions.md#comments) rules
 * User-facing changes are documented
