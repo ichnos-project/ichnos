@@ -72,7 +72,7 @@ const (
 	importFailedAdvice = "Check that the cache in `--cache-from` exists, and that this build is signed in and allowed to read it."
 	cacheNotUsed       = "The build imported a cache, and no step used it."
 	cacheNotUsedAdvice = "Check that `--cache-from` names the cache that the base build exports, for the same platform. If it does, check that the base build exports it with " + maxMode
-	maxMode            = "`mode=max`: the default, `mode=min`, keeps only the steps whose layers are in the final image."
+	maxMode            = "`mode=max`: the default, `mode=min`, keeps only the steps whose layers are in the final image. An inline cache is always `mode=min`: use a separate registry cache instead."
 )
 
 func incompleteAdvice(cache *report.Cache) string {
@@ -182,7 +182,7 @@ func changeText(c report.Change, missed report.Step) string {
 	case report.ChangeAdded:
 		return "The base build did not run " + line + " here. If the line is not new, something before it in its stage may have changed."
 	case report.ChangeRemoved:
-		return "The base build ran a step before this one that this build did not: " + where(c.Step) + " of its Dockerfile (" + codeSpan(c.Step.Text) + ")."
+		return "The base build had a step before this one that this build does not have: " + where(c.Step) + " of its Dockerfile (" + codeSpan(c.Step.Text) + ")."
 	case report.ChangeMoved:
 		return capitalize(line) + " is in another place than in the base build."
 	case report.ChangeBaseImage:

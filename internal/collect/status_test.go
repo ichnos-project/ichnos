@@ -113,6 +113,12 @@ func vertices(us ...update) []byte {
 	return frame(msg)
 }
 
+// vertexStarted returns one frame with a vertex whose start is the message
+// stamp.
+func vertexStarted(stamp []byte) []byte {
+	return frame(pbBytes(nil, 1, concat(pbString(nil, 1, "sha256:a"), pbBytes(nil, 5, stamp))))
+}
+
 func ts(seconds int64, nanos int32) timestamp {
 	return timestamp{seconds: seconds, nanos: nanos, valid: true}
 }
@@ -344,9 +350,6 @@ func TestReadStatusSkipsLogs(t *testing.T) {
 func TestReadStatusTimestamps(t *testing.T) {
 	const maxSeconds = 253402300799
 	var minSeconds int64 = -62135596800
-	vertexStarted := func(stamp []byte) []byte {
-		return frame(pbBytes(nil, 1, concat(pbString(nil, 1, "sha256:a"), pbBytes(nil, 5, stamp))))
-	}
 	tests := []struct {
 		name    string
 		stamp   []byte
@@ -362,6 +365,10 @@ func TestReadStatusTimestamps(t *testing.T) {
 		{"negative nanos", pbVarint(nil, 2, ^uint64(0)), timestamp{}, true},
 		{"nanos of a whole second", pbVarint(nil, 2, 1_000_000_000), timestamp{}, true},
 		{"nanos past int32", pbVarint(nil, 2, 1<<32), timestamp{}, true},
+		{"last seconds in range", concat(pbVarint(nil, 1, maxSeconds+1), pbVarint(nil, 1, 1)), ts(1, 0), false},
+		{"last seconds out of range", concat(pbVarint(nil, 1, 1), pbVarint(nil, 1, maxSeconds+1)), timestamp{}, true},
+		{"last nanos in range", concat(pbVarint(nil, 2, 1_000_000_000), pbVarint(nil, 2, 1)), ts(0, 1), false},
+		{"last nanos out of range", concat(pbVarint(nil, 2, 1), pbVarint(nil, 2, 1_000_000_000)), timestamp{}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -582,6 +589,8 @@ func FuzzReadStatus(f *testing.F) {
 	}
 	f.Add(vertices(update{digest: "sha256:a", cached: true, err: "x", started: ts(1, 2), completed: ts(3, 4)}))
 	f.Add(concat(frame(nil), vertices(update{digest: "sha256:b", name: "n"})))
+	f.Add(vertexStarted(concat(pbVarint(nil, 1, 1<<40), pbVarint(nil, 1, 1))))
+	f.Add(vertexStarted(concat(pbVarint(nil, 2, 1<<40), pbVarint(nil, 2, 1))))
 	lim := testLimits()
 	lim.vertices = 64
 	kindNames := map[vertexKind]string{
@@ -821,7 +830,7 @@ func refVertex(msg []byte) (update, error) {
 }
 
 func refTimestamp(msg []byte) (timestamp, error) {
-	out := timestamp{valid: true}
+	var seconds, nanos uint64
 	for len(msg) > 0 {
 		fl, rest, err := refField(msg)
 		if err != nil {
@@ -830,20 +839,23 @@ func refTimestamp(msg []byte) (timestamp, error) {
 		msg = rest
 		switch fl.num {
 		case fieldTimestampSeconds:
-			switch {
-			case fl.varint <= maxTimestampSeconds:
-				out.seconds = int64(fl.varint)
-			case -fl.varint <= -minTimestampSeconds:
-				out.seconds = -int64(-fl.varint & math.MaxInt64)
-			default:
-				return timestamp{}, errors.New("seconds out of range")
-			}
+			seconds = fl.varint
 		case fieldTimestampNanos:
-			if fl.varint > maxTimestampNanos {
-				return timestamp{}, errors.New("nanoseconds out of range")
-			}
-			out.nanos = int32(fl.varint)
+			nanos = fl.varint
 		}
 	}
+	out := timestamp{valid: true}
+	switch {
+	case seconds <= maxTimestampSeconds:
+		out.seconds = int64(seconds)
+	case -seconds <= -minTimestampSeconds:
+		out.seconds = -int64(-seconds & math.MaxInt64)
+	default:
+		return timestamp{}, errors.New("seconds out of range")
+	}
+	if nanos > maxTimestampNanos {
+		return timestamp{}, errors.New("nanoseconds out of range")
+	}
+	out.nanos = int32(nanos)
 	return out, nil
 }
