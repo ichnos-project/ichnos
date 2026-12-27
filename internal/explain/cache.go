@@ -12,11 +12,11 @@ import (
 // and every import failed.
 func readCache(s *snapshot.Snapshot) (c report.Cache, allFailed bool) {
 	c = report.Cache{
-		Imports:       make([]snapshot.CacheType, len(s.Cache.Imports)),
+		Imports:       make([]report.CacheImport, len(s.Cache.Imports)),
 		NoCacheStages: []string{},
 	}
 	for i, im := range s.Cache.Imports {
-		c.Imports[i] = im.Type
+		c.Imports[i] = report.CacheImport{Type: im.Type}
 	}
 	if n := s.Cache.NoCache; n != nil {
 		c.NoCache = len(n.Stages) == 0

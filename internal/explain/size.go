@@ -16,10 +16,11 @@ type limits struct {
 	// all the walks for a report. Many misses can share their ancestors, so
 	// without them the time could grow with the square of the record's size.
 	inputs, reportInputs int
-	// text and name cap the bytes of a step's text and of a change's name, and
-	// reportText is about how much of an encoded report they can fill. A miss
-	// and each of its changes repeat the text of a step, so without them a
-	// record of a few megabytes could make a report of many gigabytes.
+	// text caps the bytes of a step's text, name those of a change's or a
+	// stage's name, and reportText is about how much of an encoded report the
+	// texts and names of its misses can fill. A miss and each of its changes
+	// repeat the text of a step, so without them a record of a few megabytes
+	// could make a report of many gigabytes.
 	text, name, reportText int
 }
 
@@ -38,6 +39,11 @@ const ellipsis = "…"
 
 // limitSize caps the changes of a report, and shortens its text.
 func limitSize(r *report.Report, lim *limits) {
+	// The Markdown report can name the stages again for every platform, so with
+	// long names its time could grow with the square of the record's size.
+	for i, stage := range r.Cache.NoCacheStages {
+		r.Cache.NoCacheStages[i] = shorten(stage, lim.name)
+	}
 	left, texts := lim.reportChanges, 0
 	eachMiss(r, func(m *report.Miss) {
 		n := min(len(m.Changes), max(left, 1))

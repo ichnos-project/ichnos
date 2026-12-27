@@ -82,7 +82,12 @@ func textReport(text, name, platform, stage string) *report.Report {
 	}
 	misses = append(misses, possible(changed(miss(step, report.CauseUnknown, 1), changes...), report.PossibleNoCacheFilter))
 	r := compared(platformOf(platform, 1, misses...), platformOf(platform, 1, misses[1:]...), platformOf(platform, 1, misses[2]))
-	r.NotCompared = []string{platform, name}
+	r.NotCompared = []report.NotCompared{
+		{Platform: platform, Reason: report.ReasonOnlyInBase},
+		{Platform: name, Reason: report.ReasonOnlyInPR},
+		{Platform: text, Reason: report.ReasonNameWithheld},
+		{Platform: stage, Reason: "later-reason"},
+	}
 	r.Cache.NoCacheStages = []string{stage, text}
 	return r
 }
@@ -229,7 +234,9 @@ func checkFits(t *testing.T, long string) {
 			}
 			r := compared(platforms...)
 			for range 300 {
-				r.NotCompared = append(r.NotCompared, long)
+				for _, reason := range []report.Reason{report.ReasonOnlyInBase, report.ReasonOnlyInPR, report.ReasonNameWithheld, "later-reason"} {
+					r.NotCompared = append(r.NotCompared, report.NotCompared{Platform: long, Reason: reason})
+				}
 				r.Cache.NoCacheStages = append(r.Cache.NoCacheStages, long)
 			}
 			got := render(t, r)

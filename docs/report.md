@@ -7,6 +7,81 @@ A report is the result of comparing a pull request's build with its base build: 
 
 The Go types are in [`pkg/report`](../pkg/report). The design is in [proposal 002](proposals/002-ichnos-architecture.md#explanation-algorithm).
 
+## Example
+
+This is the whole report on two recorded builds, [`two-cache-imports`](../testdata/buildkit-v0.34.0/two-cache-imports). The pull request added a `COPY` line, which missed the cache because the base build does not have it.
+
+```json
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "local"
+      },
+      {
+        "type": "local"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 8,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 5,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY extra.txt .",
+            "lines": {
+              "start": 7,
+              "end": 7
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "added",
+              "step": {
+                "text": "COPY extra.txt .",
+                "lines": {
+                  "start": 7,
+                  "end": 7
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 10
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+```
+
+## Exit Codes
+
+Unless a signal ends it, `ichnos compare` exits with one of these codes:
+
+| Code | Meaning | stdout |
+|---|---|---|
+| 0 | The builds were compared, whatever missed the cache. | A report with the status `compared`. With `--help`, the help text. |
+| 2 | An argument or a flag is wrong. | Empty. |
+| 3 | A record cannot be read, or the builds cannot be compared. | Empty when a record cannot be read. When the builds cannot be compared, a valid report whose `status` says why. |
+| 4 | Any other failure, or the run was interrupted. | Do not use it: it can be empty or cut short. |
+
 ## Fields
 
 Every field is always written, except a change's `name`. A list with nothing in it is `[]`.
@@ -16,21 +91,23 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | `schemaVersion` | The version of this format, 1. |
 | `status` | `compared`, or why the builds could not be compared. Check it first: only with `compared` does an empty `misses` mean that nothing missed. |
 | `baseProvenance`, `prProvenance` | Whether each record's provenance, which holds the step definitions, was read: `read`, or `missing`, `unsupported` or `no-steps`, as in a [snapshot](snapshot.md#contents). |
-| `cache` | Whether the pull request's build received a cache: its `state`, the type of each of its `imports` (`local`, `registry`, `gha`, `s3`, `azblob` or `unknown`), how many failed (`failedImports`), whether the build was asked not to use the cache (`noCache`, or `noCacheStages` for some stages), and how long at least one import or export was running (`importMillis`, `exportMillis`). |
+| `cache` | Whether the pull request's build received a cache: its `state`, its `imports[]`, each with its `type` (`local`, `registry`, `gha`, `s3`, `azblob` or `unknown`), how many failed (`failedImports`), whether the build was asked not to use the cache (`noCache`, or `noCacheStages` for some stages), and how long at least one import or export was running (`importMillis`, `exportMillis`). |
 | `platforms[]` | For each platform that both builds have: `platform`, how many steps hit (`hits`), and `misses[]` in Dockerfile order. |
 | `platforms[].misses[]` | The `step`, its `cause`, the miss it `follows`, the `changes[]` that the records show, how many more were found and left out (`omittedChanges`), the `possible[]` causes when the cause is `unknown`, and how long the step ran (`millis`). |
 | `platforms[].misses[].changes[]` | The `kind` of change, the variable's `name` for `environment`, and the `step` that changed, which can come before the step that missed. |
-| `notCompared[]` | The platforms that only one of the builds has. |
+| `notCompared[]` | Each `platform` that was not compared, and the `reason`. |
 
 - A `step` has its Dockerfile `text`, after redaction, and its `lines` (`start` and `end`, from 1). They are from the pull request's Dockerfile, except in a `removed` change, where they are from the base build's.
 - `follows` is an index in `misses`, from 0, of the first miss that the step descends from. It is -1 unless the cause is `earlier-miss`.
-- `millis` is 0 when the record does not say how long a step ran. Steps can run at the same time, and platforms can share a step, which is then a miss of each, so a sum can be longer than the build.
+- `millis` is 0 when the record does not say how long a step ran, or when it ran for less than a millisecond. Steps can run at the same time, and platforms can share a step, which is then a miss of each, so a sum can be longer than the build.
+- `importMillis` and `exportMillis` leave out each import or export that the record gives no start for, or no later end. They are 0 when that leaves none, as when the build had none, and when the time is less than a millisecond. So 0 does not show that the build had no import or export.
+- `notCompared` is sorted by `platform`. Redaction can leave several platforms with one name: those with the same `reason` too are listed once.
 - A step that BuildKit reported nothing about is neither a hit nor a miss.
 - `COPY --link` is two steps, a copy and a link, with the same text and lines. One can hit when the other misses.
 - A line that only loads a source, such as `FROM`, is never in `misses` or counted in `hits`. A builder that is kept between builds can report such a line as cached, which does not show that any step used the cache.
 - `changes` holds at most 20 changes for each miss, those that explain it first, and about 10,000 for the whole report, but at least one for each miss that has any. `omittedChanges` counts the rest, and is 0 when `changes` is complete.
 - Ichnos stops looking when a step has more than 1,000 inputs before it, or when the whole comparison reaches 10 million inputs or 10 million environment variables. `possible` then holds `not-examined`, and `omittedChanges` does not count what was not looked at. This is the only value that `possible` can hold when the cause is not `unknown`: the cause is still certain, and `changes` may be missing some.
-- `text` holds at most 500 bytes and `name` at most 200, and less when a report has tens of thousands of misses. A shortened one ends in `…`.
+- `text` holds at most 500 bytes and `name` at most 200, and both hold less when a report has tens of thousands of misses. Each of `noCacheStages` holds at most 200. A shortened one ends in `…`.
 
 ## Values
 
@@ -41,7 +118,14 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | `compared` | The builds were compared. |
 | `base-no-steps`, `pr-no-steps` | Ichnos read no step definitions from the record of that build. `baseProvenance` or `prProvenance` says why: a failed build has none, and an older provenance format is not supported. |
 | `fingerprint-versions-differ` | Different versions of Ichnos made the two snapshots. |
-| `no-common-platform` | The builds have no target platform in common. |
+| `no-common-platform` | No platform of one build could be paired with one of the other. `notCompared` says why. |
+
+`notCompared[].reason`:
+
+| Value | Meaning |
+|---|---|
+| `only-in-base`, `only-in-pr` | Only that build's record has steps for the platform. |
+| `name-withheld` | Redaction changed the platform's name, or a name in the other build that may be this platform's. The two cannot be matched, even when both builds have the platform. |
 
 `cache.state`:
 
@@ -103,8 +187,8 @@ Every field is always written, except a change's `name`. A list with nothing in 
 
 ## Untrusted Text
 
-`step.text`, `platform`, `notCompared`, `noCacheStages` and a change's `name` come from build records, which the author of a pull request controls. Anything that shows them must escape them for where they go.
+`step.text`, each `platform`, `noCacheStages` and a change's `name` come from build records, which the author of a pull request controls. Anything that shows them must escape them for where they go.
 
 ## Versions
 
-`schemaVersion` changes with any change to the JSON shape: a field added, removed, renamed or retyped, or a new enum value. There is no JSON Schema for the report yet, so a report has no `$schema` field.
+`schemaVersion` changes with any change to the JSON shape: a field added, removed, renamed or retyped, or a new enum value. A script should check that `schemaVersion` is one that it knows, because before v1.0 a minor release may change this format. There is no JSON Schema for the report yet, so a report has no `$schema` field.

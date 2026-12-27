@@ -22,6 +22,11 @@ func problem(r *report.Report, lim limits) string {
 	if r.NotCompared == nil || r.Platforms == nil || r.Cache.Imports == nil || r.Cache.NoCacheStages == nil {
 		return "the report has a nil list"
 	}
+	for _, stage := range r.Cache.NoCacheStages {
+		if len(stage) > lim.name {
+			return fmt.Sprintf("the report has a stage name of %d bytes", len(stage))
+		}
+	}
 	total, empty := 0, 0
 	for _, p := range r.Platforms {
 		if p.Misses == nil {
@@ -1378,14 +1383,15 @@ func TestNotCompared(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			base := &snapshot.Snapshot{Provenance: snapshot.ProvenanceMissing}
 			pr := &snapshot.Snapshot{Provenance: snapshot.ProvenanceUnsupported}
-			r := Report(base, pr, &compare.Result{Status: status, NotCompared: []string{"linux/arm64"}})
+			notCompared := []report.NotCompared{{Platform: "linux/arm64", Reason: report.ReasonOnlyInPR}}
+			r := Report(base, pr, &compare.Result{Status: status, NotCompared: notCompared})
 			if p := problem(r, defaultLimits()); p != "" {
 				t.Error(p)
 			}
 			if r.SchemaVersion != report.SchemaVersion || r.Status != status || r.BaseProvenance != base.Provenance || r.PRProvenance != pr.Provenance {
 				t.Errorf("report = %+v", r)
 			}
-			if !slices.Equal(r.NotCompared, []string{"linux/arm64"}) || len(r.Platforms) != 0 || r.Cache.State != report.CacheNoImport {
+			if !slices.Equal(r.NotCompared, notCompared) || len(r.Platforms) != 0 || r.Cache.State != report.CacheNoImport {
 				t.Errorf("report = %+v", r)
 			}
 			if p := problem(Report(base, pr, &compare.Result{Status: status}), defaultLimits()); p != "" {
@@ -1428,7 +1434,7 @@ func TestReadCache(t *testing.T) {
 	if c.ImportMillis != 55 || c.ExportMillis != 10 {
 		t.Errorf("import, export = %d, %d ms, want 55, 10", c.ImportMillis, c.ExportMillis)
 	}
-	if !slices.Equal(c.Imports, []snapshot.CacheType{snapshot.CacheLocal, snapshot.CacheRegistry}) || !slices.Equal(c.NoCacheStages, []string{"a", "b"}) || c.NoCache {
+	if !slices.Equal(c.Imports, []report.CacheImport{{Type: snapshot.CacheLocal}, {Type: snapshot.CacheRegistry}}) || !slices.Equal(c.NoCacheStages, []string{"a", "b"}) || c.NoCache {
 		t.Errorf("cache = %+v", c)
 	}
 	if c.State != report.CacheNotUsed || c.FailedImports != 0 {
@@ -1493,5 +1499,21 @@ func TestCachedVertexOfNoStep(t *testing.T) {
 	pr.Platforms = nil
 	if c, _ := readCache(pr); c.State != report.CacheUsed {
 		t.Errorf("cache state without platforms = %q, want %q", c.State, report.CacheUsed)
+	}
+}
+
+// TestStageNamesAreShort checks that a stage name, which a report repeats for
+// every platform, is cut.
+func TestStageNamesAreShort(t *testing.T) {
+	pr := build(1, from("a"), run("a", missed, 0))
+	long := strings.Repeat("s", 1<<20)
+	pr.Cache.NoCache = &snapshot.NoCache{Stages: []string{"web", long}}
+	got := explained(t, pr, pr).Cache.NoCacheStages
+	want := []string{"web", strings.Repeat("s", defaultLimits().name-len(ellipsis)) + ellipsis}
+	if !slices.Equal(got, want) {
+		t.Errorf("stages of %d and %d bytes, want %q", len(got[0]), len(got[1]), want)
+	}
+	if pr.Cache.NoCache.Stages[1] != long {
+		t.Error("Report() changed the snapshot")
 	}
 }

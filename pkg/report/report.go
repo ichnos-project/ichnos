@@ -4,7 +4,7 @@
 // Its JSON form is a versioned contract, described in docs/report.md. The Go
 // API is unstable until Ichnos v1.0.
 //
-// Step.Text, Platform.Platform, Report.NotCompared, Cache.NoCacheStages and
+// Step.Text, Platform.Platform, NotCompared.Platform, Cache.NoCacheStages and
 // Change.Name come from the build records, which the author of a pull request
 // controls. A renderer must escape each of them for where it writes them.
 //
@@ -33,9 +33,32 @@ type Report struct {
 	Cache          Cache                    `json:"cache"`
 	// Platforms are the platforms that both builds have, sorted by platform.
 	Platforms []Platform `json:"platforms"`
-	// NotCompared are the platforms that only one of the builds has, sorted.
-	NotCompared []string `json:"notCompared"`
+	// NotCompared are the platforms that could not be paired, sorted by platform.
+	// Redaction can leave several with one name: those with the same reason too
+	// are one entry.
+	NotCompared []NotCompared `json:"notCompared"`
 }
+
+// NotCompared is a target platform that was not compared.
+type NotCompared struct {
+	Platform string `json:"platform"`
+	Reason   Reason `json:"reason"`
+}
+
+// Reason is why a platform was not compared.
+type Reason string
+
+// The reasons that a platform of one build has no partner in the other.
+const (
+	// ReasonOnlyInBase and ReasonOnlyInPR mean that only the base build, or the
+	// pull request's, has steps for the platform.
+	ReasonOnlyInBase Reason = "only-in-base"
+	ReasonOnlyInPR   Reason = "only-in-pr"
+	// ReasonNameWithheld means that redaction changed the platform's name, or a
+	// name in the other build that may be this platform's. Both builds may have
+	// the platform.
+	ReasonNameWithheld Reason = "name-withheld"
+)
 
 // Status says whether two builds were compared, and if not, why.
 type Status string
@@ -51,14 +74,16 @@ const (
 	// StatusFingerprintVersions means that different versions of Ichnos made
 	// the two snapshots, so every step would look changed.
 	StatusFingerprintVersions Status = "fingerprint-versions-differ"
-	StatusNoCommonPlatform    Status = "no-common-platform"
+	// StatusNoCommonPlatform means that no platform could be paired.
+	// Report.NotCompared says why.
+	StatusNoCommonPlatform Status = "no-common-platform"
 )
 
 // Cache says whether the pull request's build received a cache.
 type Cache struct {
 	State CacheState `json:"state"`
 	// Imports are the caches that the build was asked to import.
-	Imports []snapshot.CacheType `json:"imports"`
+	Imports []CacheImport `json:"imports"`
 	// FailedImports is how many of the imports reported an error. BuildKit
 	// does not say which.
 	FailedImports int `json:"failedImports"`
@@ -68,9 +93,16 @@ type Cache struct {
 	// NoCacheStages are the stages that --no-cache-filter named.
 	NoCacheStages []string `json:"noCacheStages"`
 	// ImportMillis and ExportMillis are how long at least one cache import, or
-	// export, was running. Time when several ran counts once.
+	// export, was running. Time when several ran counts once. One is left out
+	// when the record does not give it a start and a later end. 0 means that none
+	// is left, or that the time is under a millisecond.
 	ImportMillis int64 `json:"importMillis"`
 	ExportMillis int64 `json:"exportMillis"`
+}
+
+// CacheImport is one cache that the build was asked to import.
+type CacheImport struct {
+	Type snapshot.CacheType `json:"type"`
 }
 
 // CacheState says whether a cache arrived.
@@ -118,9 +150,10 @@ type Miss struct {
 	// CauseUnknown. With any other cause it is empty, or PossibleNotExamined
 	// alone when a limit kept changes from being found.
 	Possible []Possible `json:"possible"`
-	// Millis is how long the step ran, or 0 when the record does not say.
-	// Steps can run at the same time, and platforms can share a step, which is
-	// then a miss of each, so a sum can be longer than the build.
+	// Millis is how long the step ran, or 0 when the record does not say or the
+	// time is under a millisecond. Steps can run at the same time, and platforms
+	// can share a step, which is then a miss of each, so a sum can be longer than
+	// the build.
 	Millis int64 `json:"millis"`
 }
 

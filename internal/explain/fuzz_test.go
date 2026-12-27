@@ -77,7 +77,7 @@ func fuzzBuild(steps []snapshot.Step, flags byte, values string, hide func(*snap
 	case 1:
 		s.Cache.NoCache = &snapshot.NoCache{Stages: []string{}}
 	case 2:
-		s.Cache.NoCache = &snapshot.NoCache{Stages: []string{"a"}}
+		s.Cache.NoCache = &snapshot.NoCache{Stages: []string{"a", "a long stage name"}}
 	}
 	return s
 }

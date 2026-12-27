@@ -29,14 +29,29 @@ func TestBuildsPlatforms(t *testing.T) {
 	}
 	otherVersion := one("a")
 	otherVersion.FingerprintVersion++
-	withheld := one("***", "b")
-	withheld.Platforms[0].Withheld = true
+	// withheld is a build in which redaction changed the first n names.
+	withheld := func(n int, names ...string) *snapshot.Snapshot {
+		s := one(names...)
+		for i := range n {
+			s.Platforms[i].Withheld = true
+		}
+		return s
+	}
+	base := func(name string) report.NotCompared {
+		return report.NotCompared{Platform: name, Reason: report.ReasonOnlyInBase}
+	}
+	pr := func(name string) report.NotCompared {
+		return report.NotCompared{Platform: name, Reason: report.ReasonOnlyInPR}
+	}
+	hidden := func(name string) report.NotCompared {
+		return report.NotCompared{Platform: name, Reason: report.ReasonNameWithheld}
+	}
 	tests := []struct {
 		name        string
 		base, pr    *snapshot.Snapshot
 		status      report.Status
 		pairs       [][2]int
-		notCompared []string
+		notCompared []report.NotCompared
 	}{
 		{name: "same platform", base: one("a"), pr: one("a"), status: report.StatusCompared, pairs: [][2]int{{0, 0}}},
 		{name: "no base steps", base: one(), pr: one("a"), status: report.StatusBaseNoSteps},
@@ -44,22 +59,53 @@ func TestBuildsPlatforms(t *testing.T) {
 		{name: "no steps in either", base: one(), pr: one(), status: report.StatusBaseNoSteps},
 		{name: "platform without steps", base: snapshotOf(platformOf("a")), pr: one("a"), status: report.StatusBaseNoSteps},
 		{name: "other fingerprint version", base: otherVersion, pr: one("a"), status: report.StatusFingerprintVersions},
-		{name: "no common platform", base: one("b"), pr: one("a"), status: report.StatusNoCommonPlatform, notCompared: []string{"a", "b"}},
+		{name: "no common platform", base: one("b"), pr: one("a"), status: report.StatusNoCommonPlatform, notCompared: []report.NotCompared{pr("a"), base("b")}},
 		{
 			name: "some common platforms", base: one("a", "b", "d"), pr: one("b", "c", "d", "e"),
-			status: report.StatusCompared, pairs: [][2]int{{1, 0}, {2, 2}}, notCompared: []string{"a", "c", "e"},
+			status: report.StatusCompared, pairs: [][2]int{{1, 0}, {2, 2}}, notCompared: []report.NotCompared{base("a"), pr("c"), pr("e")},
 		},
 		{
 			name: "one common platform without steps", base: snapshotOf(platformOf("a"), platformOf("b", step("RUN a"))), pr: one("a", "b"),
-			status: report.StatusCompared, pairs: [][2]int{{1, 1}}, notCompared: []string{"a"},
+			status: report.StatusCompared, pairs: [][2]int{{1, 1}}, notCompared: []report.NotCompared{pr("a")},
 		},
-		{name: "withheld name", base: withheld, pr: withheld, status: report.StatusCompared, pairs: [][2]int{{1, 1}}, notCompared: []string{"***"}},
+		{
+			name: "withheld name in both", base: withheld(1, "***", "b"), pr: withheld(1, "***", "b"),
+			status: report.StatusCompared, pairs: [][2]int{{1, 1}}, notCompared: []report.NotCompared{hidden("***")},
+		},
+		{
+			name: "withheld name in the base build", base: withheld(1, "***", "b"), pr: one("a", "b"),
+			status: report.StatusCompared, pairs: [][2]int{{1, 1}}, notCompared: []report.NotCompared{hidden("***"), hidden("a")},
+		},
+		{
+			name: "withheld name in the pull request's build", base: one("a", "b"), pr: withheld(1, "***", "b"),
+			status: report.StatusCompared, pairs: [][2]int{{1, 1}}, notCompared: []report.NotCompared{hidden("***"), hidden("a")},
+		},
+		{
+			name: "withheld name in the build with more platforms", base: withheld(1, "***", "a", "b"), pr: one("b"),
+			status: report.StatusCompared, pairs: [][2]int{{2, 0}}, notCompared: []report.NotCompared{hidden("***"), base("a")},
+		},
+		{
+			name: "equal withheld names in one build", base: withheld(3, "***", "***", "***", "b"), pr: withheld(1, "***", "b"),
+			status: report.StatusCompared, pairs: [][2]int{{3, 1}}, notCompared: []report.NotCompared{hidden("***")},
+		},
+		{
+			name: "only withheld names", base: withheld(1, "***"), pr: withheld(1, "***"),
+			status: report.StatusNoCommonPlatform, notCompared: []report.NotCompared{hidden("***")},
+		},
+		{
+			name: "platform named like a withheld one", base: withheld(1, "***", "***"), pr: one("***"),
+			status: report.StatusCompared, pairs: [][2]int{{1, 0}}, notCompared: []report.NotCompared{hidden("***")},
+		},
+		{
+			name: "one name with two reasons", base: withheld(1, "***", "***", "b"), pr: one("b"),
+			status: report.StatusCompared, pairs: [][2]int{{2, 0}}, notCompared: []report.NotCompared{hidden("***"), base("***")},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := Builds(tt.base, tt.pr)
 			if r.Status != tt.status || !slices.Equal(r.NotCompared, tt.notCompared) {
-				t.Errorf("Builds() = %q without %q, want %q without %q", r.Status, r.NotCompared, tt.status, tt.notCompared)
+				t.Errorf("Builds() = %q without %v, want %q without %v", r.Status, r.NotCompared, tt.status, tt.notCompared)
 			}
 			var pairs [][2]int
 			for _, p := range r.Platforms {
