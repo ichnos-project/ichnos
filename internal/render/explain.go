@@ -40,7 +40,7 @@ func explainCause(m *report.Miss, cache *report.Cache) explanation {
 	case report.CauseNoCache:
 		return explanation{
 			why:    "The build was asked not to use the cache.",
-			advice: []string{"Remove `--no-cache`, or the `no-cache` setting of your build action, to use the cache again."},
+			advice: []string{noCacheAdvice},
 		}
 	case report.CauseEvicted:
 		return explanation{
@@ -53,15 +53,9 @@ func explainCause(m *report.Miss, cache *report.Cache) explanation {
 			advice: []string{"Set `--cache-from` to the place where the base build exports its cache. If it is set to a local directory, check that the directory is not empty."},
 		}
 	case report.CauseCacheImportFailed:
-		return explanation{
-			why:    "Every cache import of this build failed.",
-			advice: []string{"Check that the cache in `--cache-from` exists, and that this build is signed in and allowed to read it."},
-		}
+		return explanation{why: importFailed, advice: []string{importFailedAdvice}}
 	case report.CauseCacheNotUsed:
-		return explanation{
-			why:    "The build imported a cache, and no step used it.",
-			advice: []string{"Check that `--cache-from` names the cache that the base build exports, for the same platform."},
-		}
+		return explanation{why: cacheNotUsed, advice: []string{cacheNotUsedAdvice}}
 	case report.CauseIncompleteCache:
 		return explanation{
 			why:    "Nothing about this step changed, and the cache did not hold it.",
@@ -72,8 +66,25 @@ func explainCause(m *report.Miss, cache *report.Cache) explanation {
 	return explainUnknown(m, cache)
 }
 
+const (
+	noCacheAdvice      = "Remove `--no-cache`, or the `no-cache` setting of your build action, to use the cache again."
+	importFailed       = "Every cache import of this build failed."
+	importFailedAdvice = "Check that the cache in `--cache-from` exists, and that this build is signed in and allowed to read it."
+	cacheNotUsed       = "The build imported a cache, and no step used it."
+	cacheNotUsedAdvice = "Check that `--cache-from` names the cache that the base build exports, for the same platform."
+)
+
 func incompleteAdvice(cache *report.Cache) string {
-	if len(cache.Imports) == 0 {
+	switch {
+	case cache.NoCache:
+		return "The build was asked not to use the cache, which may cover this step. " + noCacheAdvice
+	case cache.State == report.CacheAllFailed:
+		return importFailed + " " + importFailedAdvice
+	case cache.State == report.CacheNotUsed:
+		return cacheNotUsed + " " + cacheNotUsedAdvice
+	case cache.FailedImports > 0:
+		return "At least one cache import of this build failed. " + importFailedAdvice
+	case len(cache.Imports) == 0:
 		return "The build record shows no cache import, so the builder's own cache may have dropped the step. " +
 			"An import of an empty local cache leaves no trace in a record: if this build has one, check that the base build filled it."
 	}
@@ -101,18 +112,19 @@ func explainUnknown(m *report.Miss, cache *report.Cache) explanation {
 func possibleText(p report.Possible, cache *report.Cache) string {
 	switch p {
 	case report.PossibleSourceContent:
-		return "The files that this step copies or mounts may have changed. Compare them with the base branch."
+		return "The files that this step, or a step before it, copies or mounts may have changed. Compare them with the base branch."
 	case report.PossibleIgnorePatterns:
-		return "The `.dockerignore` patterns changed, which may change the files that this step copies. Check what the new patterns let in or leave out."
+		return "The `.dockerignore` patterns changed, which may change the files that this step, or a step before it, copies. Check what the new patterns let in or leave out."
 	case report.PossibleRemoteSource:
-		return "The content that this step gets from a URL or a Git repository may have changed. Check whether that address always gives the same content."
+		return "The content that this step, or a step before it, gets from a URL or a Git repository may have changed. Check whether that address always gives the same content."
 	case report.PossibleNoCacheFilter:
 		if len(cache.NoCacheStages) == 0 {
 			return "A `--no-cache-filter` may cover this step. Check which stages it names."
 		}
 		return "The build was asked not to use the cache for some stages, and this step may be in one of them: " + codeSpans(cache.NoCacheStages) + "."
 	case report.PossibleWithheldInput:
-		return "An input of this step may have changed. Ichnos left it out of the report because it may hold a credential, so compare the step's settings yourself."
+		return "An input of this step, or of a step before it, may have changed. " +
+			"The build record does not identify it, or Ichnos left it out because it may hold a credential, so compare the settings of these steps yourself."
 	case report.PossibleNotExamined:
 		return "Something before this step may have changed that Ichnos could not name, or did not look for because the builds are too large. Compare the Dockerfile up to this step with the base branch."
 	case report.PossibleIncompleteCache:
@@ -189,7 +201,7 @@ func changeAdvice(k report.ChangeKind) string {
 	case report.ChangeInstruction, report.ChangeAdded, report.ChangeRemoved, report.ChangeMoved:
 		return "If you meant to change the Dockerfile here, there is nothing to fix. Lines that change often cost less when they come after the slow ones."
 	case report.ChangeBaseImage:
-		return "If you meant to update the base image, there is nothing to fix. If you did not, its tag may have moved: pin the image by digest."
+		return "If you meant to update the base image, there is nothing to fix. If you did not, compare the image with the one on the base branch. If the line names it only by tag, the tag may have moved: pin the image by digest."
 	case report.ChangeEnvironment:
 		return "If the value changes on every build, as a build number or a date does, set the variable as late in the Dockerfile as you can."
 	case report.ChangeRemoteSource:

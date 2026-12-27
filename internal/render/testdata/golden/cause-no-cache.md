@@ -11,3 +11,5 @@
 **What it cost:** This step ran for 900ms.
 
 Steps that used the cache: 3. Steps that missed it: 1.
+
+The pull request's build ran with `--no-cache`.

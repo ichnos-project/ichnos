@@ -1415,3 +1415,20 @@ func TestCachedSource(t *testing.T) {
 		t.Errorf("cache state = %q with %d hits, want %q with 0", r.Cache.State, r.Platforms[0].Hits, report.CacheNotUsed)
 	}
 }
+
+// TestCachedVertexOfNoStep checks a vertex that no step points to, as BuildKit
+// reports for the image of a "# syntax=" line that the builder kept. Without
+// platforms, nothing says which vertices are steps.
+func TestCachedVertexOfNoStep(t *testing.T) {
+	pr := build(1, from("a"), run("a", missed, 0))
+	pr.Vertices = append(pr.Vertices, snapshot.Vertex{Kind: snapshot.VertexStep, Cached: true})
+	r := explained(t, pr, pr)
+	wantMisses(t, r, "2 cache-not-used")
+	if r.Cache.State != report.CacheNotUsed {
+		t.Errorf("cache state = %q, want %q", r.Cache.State, report.CacheNotUsed)
+	}
+	pr.Platforms = nil
+	if c, _ := readCache(pr); c.State != report.CacheUsed {
+		t.Errorf("cache state without platforms = %q, want %q", c.State, report.CacheUsed)
+	}
+}

@@ -230,6 +230,7 @@ func checkFits(t *testing.T, long string) {
 			r := compared(platforms...)
 			for range 300 {
 				r.NotCompared = append(r.NotCompared, long)
+				r.Cache.NoCacheStages = append(r.Cache.NoCacheStages, long)
 			}
 			got := render(t, r)
 			if len(got) > maxMarkdownBytes {
