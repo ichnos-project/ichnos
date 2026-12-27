@@ -29,7 +29,6 @@ func TestBuildsPlatforms(t *testing.T) {
 	}
 	otherVersion := one("a")
 	otherVersion.FingerprintVersion++
-	// withheld is a build in which redaction changed the first n names.
 	withheld := func(n int, names ...string) *snapshot.Snapshot {
 		s := one(names...)
 		for i := range n {

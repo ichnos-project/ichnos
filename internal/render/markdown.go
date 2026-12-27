@@ -122,8 +122,6 @@ func footer(r *report.Report) string {
 	return b.String()
 }
 
-// platformsNotCompared has a line for each reason, and one for the reasons that
-// it does not know.
 func platformsNotCompared(platforms []report.NotCompared) string {
 	var base, pr, withheld, others []string
 	for _, p := range platforms {
