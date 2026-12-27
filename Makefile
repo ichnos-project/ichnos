@@ -16,6 +16,7 @@ test-go:
 
 test-scripts:
 	hack/check-pr-title-test.sh
+	hack/publish-release-test.sh
 	lab/gha/reduce-record-test.sh
 	lab/record-test.sh
 
