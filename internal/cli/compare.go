@@ -120,7 +120,7 @@ func readSnapshot(ctx context.Context, path string) (*snapshot.Snapshot, error) 
 
 func inputError(ctx context.Context, path string, err error) error {
 	err = fmt.Errorf("reading %q: %w", path, err)
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || errors.Is(err, collect.ErrInternal) {
 		return &ExitError{Code: ExitInternal, Err: err}
 	}
 	if _, tooLarge := errors.AsType[*collect.LimitError](err); tooLarge {

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -1151,6 +1152,68 @@ func TestNotExamined(t *testing.T) {
 	pr.Cache.NoCache = &snapshot.NoCache{Stages: []string{}}
 	r = reportWithin(base, pr, compare.BuildsWithin(base, pr, lim), defaultLimits())
 	wantMisses(t, r, "3 no-cache instruction@2 instruction@3 not-examined")
+}
+
+// longText returns a base build and one of a pull request with n misses that all
+// read one COPY, whose text has size bytes.
+func longText(n, size int) (base, pr *snapshot.Snapshot) {
+	of := func(version string) *snapshot.Snapshot {
+		steps := []snapshot.Step{
+			from("alpine"), source(snapshot.SourceLocal, "context"),
+			file("COPY"+strings.Repeat("a", size), hit, 0, 1),
+		}
+		for i := range n {
+			steps = append(steps, run(fmt.Sprint(version, i), missed, 2))
+		}
+		return build(0, steps...)
+	}
+	return of("old"), of("new")
+}
+
+// newLongText is longText for a step that the base build does not have, and that
+// follows one that another build put in the cache.
+func newLongText(n, size int) (base, pr *snapshot.Snapshot) {
+	steps := []snapshot.Step{from("alpine"), run("elsewhere", hit, 0), run(strings.Repeat("a", size), silent, 1)}
+	for i := range n {
+		steps = append(steps, run(fmt.Sprint(i), missed, 2))
+	}
+	return build(0, from("alpine")), build(0, steps...)
+}
+
+// TestLongTextIsReadOnce checks that the time does not grow with the misses
+// times the length of a text that they all depend on.
+func TestLongTextIsReadOnce(t *testing.T) {
+	for name, builds := range map[string]func(n, size int) (base, pr *snapshot.Snapshot){"in both": longText, "new": newLongText} {
+		fastest := func(n int) time.Duration {
+			base, pr := builds(n, 1<<20)
+			c := compare.Builds(base, pr)
+			best := time.Duration(math.MaxInt64)
+			for range 5 {
+				start := time.Now()
+				Report(base, pr, c)
+				best = min(best, time.Since(start))
+			}
+			return best
+		}
+		if few, many := fastest(2), fastest(1000); many > 8*few {
+			t.Errorf("%s: Report() took %v with 2 misses and %v with 1000, want about the same", name, few, many)
+		}
+	}
+}
+
+func BenchmarkReport(b *testing.B) {
+	for _, bb := range []struct {
+		name    string
+		n, size int
+	}{{"1000 misses", 1000, 40}, {"200 misses on a long text", 200, 1 << 20}} {
+		b.Run(bb.name, func(b *testing.B) {
+			base, pr := longText(bb.n, bb.size)
+			c := compare.Builds(base, pr)
+			for b.Loop() {
+				Report(base, pr, c)
+			}
+		})
+	}
 }
 
 // TestDecoys checks that misses that read a step with more inputs than a walk

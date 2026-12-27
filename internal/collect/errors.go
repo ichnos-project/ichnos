@@ -20,6 +20,9 @@ var (
 
 	// ErrMultipleBuilds means the file holds more than one build record.
 	ErrMultipleBuilds = errors.New("file holds more than one build record; export one build")
+
+	// ErrInternal means that Ichnos failed, whatever the record holds.
+	ErrInternal = errors.New("internal failure")
 )
 
 // LimitError reports a build record that exceeds one of the collector's

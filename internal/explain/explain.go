@@ -62,8 +62,9 @@ type explainer struct {
 	// same holds baseIdentities.
 	same  map[snapshot.Fingerprint]bool
 	known known
-	// lines holds the lines of the base build.
-	lines map[line]bool
+	// inBaseLines reports, for each step of the pull request's build, whether
+	// the base build has its line.
+	inBaseLines []bool
 	// elsewhere is the result of fromElsewhere.
 	elsewhere  []bool
 	maxChanges int
@@ -88,14 +89,11 @@ func newExplainer(base, pr *snapshot.Platform, vertices []snapshot.Vertex, steps
 		remote:     openRemotes(base, pr, same, prIdentities),
 		known:      knownSteps(base, pr),
 		copied:     copied(pr.Steps),
-		lines:      make(map[line]bool, len(base.Steps)),
 		maxChanges: lim.changes,
 
 		baseIdentities: baseIdentities, prIdentities: prIdentities, same: same,
 	}
-	for i := range base.Steps {
-		e.lines[line{base.Steps[i].Op, base.Steps[i].Text}] = true
-	}
+	e.inBaseLines = linesIn(base.Steps, pr.Steps)
 	e.elsewhere = e.fromElsewhere()
 	for i := range steps {
 		if s := steps[i].Base; s >= 0 {
@@ -112,6 +110,20 @@ func newExplainer(base, pr *snapshot.Platform, vertices []snapshot.Vertex, steps
 type line struct {
 	op   snapshot.OpType
 	text string
+}
+
+// linesIn reports, for each step of the pull request's build, whether the base
+// build has a step with the same operation and text.
+func linesIn(base, pr []snapshot.Step) []bool {
+	lines := make(map[line]bool, len(base))
+	for i := range base {
+		lines[line{base[i].Op, base[i].Text}] = true
+	}
+	out := make([]bool, len(pr))
+	for i := range pr {
+		out[i] = lines[line{pr[i].Op, pr[i].Text}]
+	}
+	return out
 }
 
 func ancestors(p *snapshot.Platform) map[snapshot.Fingerprint]bool {

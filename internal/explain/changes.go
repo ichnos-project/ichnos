@@ -71,12 +71,12 @@ func (e *explainer) evidence(c *compare.Step) evidence {
 func (e *explainer) found(c *compare.Step, decides bool) found {
 	return found{
 		at: e.ofPR[c.PR], changes: c.Changes, omitted: c.Omitted, proven: decides && e.provenBy(c),
-		remote: len(c.Changes) > 0 && readsRemote(e.pr.Steps, c.PR),
+		remote: len(c.Changes) > 0 && readsRemote(e.pr.Steps, e.prWalk.keyed, c.PR),
 	}
 }
 
-func readsRemote(steps []snapshot.Step, i int) bool {
-	_, content := splitInputs(&steps[i])
+func readsRemote(steps []snapshot.Step, keyed []int, i int) bool {
+	content := steps[i].Inputs[keyed[i]:]
 	return slices.ContainsFunc(content, func(in int) bool { return isRemote(&steps[in]) })
 }
 
@@ -93,8 +93,7 @@ func (e *explainer) provenBy(c *compare.Step) bool {
 		return false
 	}
 	if c.Base < 0 {
-		s := &e.pr.Steps[c.PR]
-		return !e.elsewhere[c.PR] || !e.lines[line{s.Op, s.Text}]
+		return !e.elsewhere[c.PR] || !e.inBaseLines[c.PR]
 	}
 	if !c.AncestorChanged {
 		// The step and all before it are the same, so only a file at the same
@@ -108,8 +107,8 @@ func (e *explainer) provenBy(c *compare.Step) bool {
 	if own || hasKind(c.Changes, report.ChangeEnvironment) {
 		return true
 	}
-	from, fromContent := splitInputs(b)
-	to, toContent := splitInputs(p)
+	from, fromContent := b.Inputs[:e.baseWalk.keyed[c.Base]], b.Inputs[e.baseWalk.keyed[c.Base]:]
+	to, toContent := p.Inputs[:e.prWalk.keyed[c.PR]], p.Inputs[e.prWalk.keyed[c.PR]:]
 	return hasKind(c.Changes, report.ChangeMoved) && !slices.EqualFunc(from, to, e.paired) ||
 		len(fromContent) == len(toContent) && !slices.EqualFunc(fromContent, toContent, e.maySameContent)
 }
@@ -203,7 +202,7 @@ func (e *explainer) before(c *compare.Step, ev *evidence) []found {
 			ev.withheld = ev.withheld || before.Withheld
 			out = append(out, found{
 				at: i, changes: before.Changes, proven: v.keyed && len(before.Changes) > 0 && isNew,
-				remote: len(before.Changes) > 0 && readsRemote(e.base.Steps, v.step),
+				remote: len(before.Changes) > 0 && readsRemote(e.base.Steps, e.baseWalk.keyed, v.step),
 			})
 		case before.Relation == match.Moved && !prPast[before.PR] && (before.Withheld || c.Withheld):
 			ev.withheld = true
@@ -212,6 +211,18 @@ func (e *explainer) before(c *compare.Step, ev *evidence) []found {
 			moved := report.Change{Kind: report.ChangeMoved, Step: report.Step{Text: s.Text, Lines: s.Lines}}
 			out = append(out, found{at: i, changes: []report.Change{moved}, proven: v.keyed && isNew})
 		}
+	}
+	return out
+}
+
+// keyedInputs returns, for each step, how many of its inputs splitInputs puts
+// first. It reads the text of a step, which can be long, so what looks at a step
+// many times uses this.
+func keyedInputs(steps []snapshot.Step) []int {
+	out := make([]int, len(steps))
+	for i := range steps {
+		keyed, _ := splitInputs(&steps[i])
+		out[i] = len(keyed)
 	}
 	return out
 }
@@ -254,6 +265,8 @@ type visit struct {
 // the next.
 type walker struct {
 	steps []snapshot.Step
+	// keyed is the result of keyedInputs.
+	keyed []int
 	// seen is the number of the last walk that reached each step.
 	seen   []int
 	number int
@@ -264,7 +277,7 @@ type walker struct {
 }
 
 func newWalker(steps []snapshot.Step, lim *limits) walker {
-	return walker{steps: steps, seen: make([]int, len(steps)), lim: lim}
+	return walker{steps: steps, keyed: keyedInputs(steps), seen: make([]int, len(steps)), lim: lim}
 }
 
 // walk returns the steps that the step from descends from, each once and by its
@@ -288,7 +301,8 @@ func (w *walker) walk(from int, hit func(int) bool) ([]visit, bool) {
 		return n
 	}
 	expand := func(s int, v visit) bool {
-		keyed, content := splitInputs(&w.steps[s])
+		inputs := w.steps[s].Inputs
+		keyed, content := inputs[:w.keyed[s]], inputs[w.keyed[s]:]
 		n := len(keyed) + len(content)
 		if n > left || n > w.lim.reportInputs {
 			return false
