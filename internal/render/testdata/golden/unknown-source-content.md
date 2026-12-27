@@ -6,7 +6,7 @@
 
 **Why:** We cannot tell from the build records. Here is what is left to check:
 
-- The files that this step copies or mounts may have changed. Compare them with the base branch.
+- The files that this step, or a step before it, copies or mounts may have changed. Compare them with the base branch.
 - The cache may not have held this step. Check that the base build exports its cache with `mode=max`: the default, `mode=min`, keeps only the steps whose layers are in the final image.
 
 **What it cost:** This step ran for 120ms.

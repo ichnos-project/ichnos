@@ -670,12 +670,35 @@ func TestSourcePath(t *testing.T) {
 			t.Errorf("sourcePath(%q) = %q, %v, want %q", src, got, ok, want)
 		}
 	}
-	red := oneBuild(redStep(contextOp), redStep(`{"Op":{"file":{"actions":[{"Action":{"copy":{"src":"/../secret"}},"secondaryInput":0}]}}}`, in(0)),
-		redStep(runOp("x"), in(1)))
-	s := newSnapshotOf(t, red)
-	checkSnapshot(t, s)
-	if st := s.Platforms[0].Steps; st[1].Sources != nil || !st[1].Withheld || !st[2].WithheldAncestor {
-		t.Errorf("a source outside the context gave %+v, want no source and a withheld step", st[1])
+}
+
+// TestSnapshotRejectedSource checks that a source path that a snapshot leaves
+// out still changes the paths fingerprint, so its step is withheld only when
+// redaction changed it.
+func TestSnapshotRejectedSource(t *testing.T) {
+	copyOf := func(src string, redacted bool) []snapshot.Step {
+		st := redStep(`{"Op":{"file":{"actions":[{"Action":{"copy":{"src":"/ok"}},"secondaryInput":0},{"Action":{"copy":{"src":"`+src+`"}},"secondaryInput":0}]}}}`, in(0))
+		st.withheld = redacted
+		s := newSnapshotOf(t, oneBuild(redStep(contextOp), st, redStep(runOp("x"), in(1))))
+		checkSnapshot(t, s)
+		if text, err := json.Marshal(s); err != nil || strings.Contains(string(text), "aux.c") {
+			t.Errorf("snapshot of a copy of %q holds the path, or error = %v", src, err)
+		}
+		return s.Platforms[0].Steps
+	}
+	seen := map[snapshot.Fingerprint]string{}
+	for _, src := range []string{"/aux.c", "/a/aux.c", "/b/aux.c", "/../aux.c", "/a:b/aux.c"} {
+		st := copyOf(src, false)
+		if want := []snapshot.Source{{Context: 0, Path: "ok"}}; !slices.Equal(st[1].Sources, want) || st[1].Withheld || st[2].WithheldAncestor {
+			t.Errorf("a copy of %q gave %+v, want the sources %+v and no withheld step", src, st[1], want)
+		}
+		if other, dup := seen[st[1].Fingerprints.Paths]; dup {
+			t.Errorf("copies of %q and %q have the same paths fingerprint", src, other)
+		}
+		seen[st[1].Fingerprints.Paths] = src
+		if st := copyOf(src, true); !st[1].Withheld || !st[2].WithheldAncestor {
+			t.Errorf("a redacted copy of %q gave %+v, want a withheld step", src, st[1])
+		}
 	}
 }
 
@@ -705,7 +728,7 @@ func TestValidPathAllocations(t *testing.T) {
 // TestSnapshotMountSources checks that the paths that a RUN step mounts
 // from a local build context, as a bind mount or as a cache mount with
 // from=, are among its sources, since BuildKit's cache key covers their
-// content, and that a path that is not valid withholds the step.
+// content, and that a path that is not valid is left out.
 func TestSnapshotMountSources(t *testing.T) {
 	run := func(mounts ...string) string {
 		return `{"Op":{"exec":{"meta":{"args":["go","mod","download"]},"mounts":[{"dest":"/"},` + strings.Join(mounts, ",") + `]}}}`
@@ -721,8 +744,8 @@ func TestSnapshotMountSources(t *testing.T) {
 	if want := []snapshot.Source{{Context: 0, Path: "go.mod"}, {Context: 0, Path: "."}, {Context: 0, Path: "c"}}; !slices.Equal(st.Sources, want) || st.Withheld {
 		t.Errorf("sources = %+v, withheld %v, want %+v", st.Sources, st.Withheld, want)
 	}
-	if st := build(`{"input":1,"selector":"/../x","dest":"/x","output":-1,"readonly":true}`); st.Sources != nil || !st.Withheld {
-		t.Errorf("a selector outside the context gave %+v, want no source and a withheld step", st)
+	if st := build(`{"input":1,"selector":"/../x","dest":"/x","output":-1,"readonly":true}`); st.Sources != nil || st.Withheld || st.Fingerprints.Paths.IsZero() {
+		t.Errorf("a selector outside the context gave %+v, want no source, a paths fingerprint and no withheld step", st)
 	}
 	if st := build(`{"input":1,"selector":"/x","dest":"/x","mountType":5}`); st.Sources != nil || !st.Withheld || !st.WithheldAncestor {
 		t.Errorf("a mount of an unknown type gave %+v, want no source and a withheld step", st)

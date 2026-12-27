@@ -6,7 +6,7 @@
 
 **Why:** We cannot tell from the build records. Here is what is left to check:
 
-- The files that this step copies or mounts may have changed. Compare them with the base branch.
+- The files that this step, or a step before it, copies or mounts may have changed. Compare them with the base branch.
 
 **What else differs:** The build records show these changes, and do not prove that they caused this miss:
 

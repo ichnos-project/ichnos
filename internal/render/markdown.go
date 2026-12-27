@@ -100,6 +100,12 @@ func footer(r *report.Report) string {
 		b.WriteString("Platforms not compared, because only one of the builds has them: " + codeSpans(r.NotCompared) + ".\n\n")
 	}
 	var cache []string
+	if r.Cache.NoCache {
+		cache = append(cache, "The pull request's build ran with `--no-cache`.")
+	}
+	if stages := r.Cache.NoCacheStages; len(stages) > 0 {
+		cache = append(cache, "The pull request's build ran with `--no-cache-filter` for these stages: "+codeSpans(stages)+".")
+	}
 	if n := r.Cache.FailedImports; n > 0 {
 		cache = append(cache, fmt.Sprintf("Cache imports that failed: %d of %d.", n, max(n, len(r.Cache.Imports))))
 	}

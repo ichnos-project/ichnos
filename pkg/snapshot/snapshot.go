@@ -302,8 +302,8 @@ type Source struct {
 	// credentials removed, or "." for the whole context. It may hold
 	// wildcards. A path that is not clean, does not stay within the
 	// context, or holds a backslash, a colon, a character that is not
-	// graphic or a reserved Windows name, is left out, and its step is
-	// withheld.
+	// graphic or a reserved Windows name, is left out. The step's Paths
+	// fingerprint still covers it, and nothing else shows that it is missing.
 	Path string `json:"path"`
 }
 

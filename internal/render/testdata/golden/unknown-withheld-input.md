@@ -6,7 +6,7 @@
 
 **Why:** We cannot tell from the build records. Here is what is left to check:
 
-- An input of this step may have changed. Ichnos left it out of the report because it may hold a credential, so compare the step's settings yourself.
+- An input of this step, or of a step before it, may have changed. The build record does not identify it, or Ichnos left it out because it may hold a credential, so compare the settings of these steps yourself.
 
 **What it cost:** This step ran for 120ms.
 

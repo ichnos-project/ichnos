@@ -206,16 +206,23 @@ type Possible string
 
 // The causes that can be left when a step's cause is CauseUnknown.
 const (
-	// PossibleSourceContent is a file that the step copies or mounts, or
-	// another path in what it reads.
+	// PossibleSourceContent is a file that the step, or a step before it, copies
+	// or mounts, or another path in what it reads.
 	PossibleSourceContent Possible = "source-content"
-	// PossibleIgnorePatterns is a .dockerignore file, which did change.
+	// PossibleIgnorePatterns is a .dockerignore file, which did change. It may
+	// belong to what a step before this one copies.
 	PossibleIgnorePatterns Possible = "ignore-patterns"
-	PossibleRemoteSource   Possible = "remote-source"
+	// PossibleRemoteSource is a download or a Git repository that the step, or
+	// a step before it, reads.
+	PossibleRemoteSource Possible = "remote-source"
+	// PossibleNoCache is a --no-cache that may cover the step: the records do not
+	// say whether BuildKit applies it to the step's instruction.
+	PossibleNoCache Possible = "no-cache"
 	// PossibleNoCacheFilter is a --no-cache-filter that may cover the step. A
 	// snapshot does not say which stage a step is in.
 	PossibleNoCacheFilter Possible = "no-cache-filter"
-	// PossibleWithheldInput is an input that redaction removed.
+	// PossibleWithheldInput is an input that redaction removed, or that the build
+	// record does not identify.
 	PossibleWithheldInput Possible = "withheld-input"
 	// PossibleNotExamined is a change that Ichnos did not look for, because the
 	// builds are over a limit, or one before the step that it can neither name

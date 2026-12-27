@@ -22,13 +22,13 @@ func readCache(s *snapshot.Snapshot) (c report.Cache, allFailed bool) {
 		c.NoCache = len(n.Stages) == 0
 		c.NoCacheStages = append(c.NoCacheStages, n.Stages...)
 	}
-	sources := sourceVertices(s)
+	steps := stepVertices(s)
 	hit, ran := false, 0
 	var imports, exports []interval
 	for i, v := range s.Vertices {
 		switch v.Kind {
 		case snapshot.VertexStep:
-			hit = hit || v.Cached && !sources[i]
+			hit = hit || v.Cached && (len(s.Platforms) == 0 || steps[i])
 		case snapshot.VertexCacheImport:
 			ran++
 			if v.Errored {
@@ -56,14 +56,15 @@ func readCache(s *snapshot.Snapshot) (c report.Cache, allFailed bool) {
 	return c, allFailed
 }
 
-// sourceVertices reports which vertices load a source. A builder that is kept
-// between builds can report one as cached, which does not show that a step used
-// the cache.
-func sourceVertices(s *snapshot.Snapshot) map[int]bool {
+// stepVertices reports which vertices are steps other than sources. A builder
+// that is kept between builds can report others as cached, which does not show
+// that a step used the cache: a source, or the image that a "# syntax=" line
+// names, which is in no platform.
+func stepVertices(s *snapshot.Snapshot) map[int]bool {
 	out := map[int]bool{}
 	for i := range s.Platforms {
 		for _, st := range s.Platforms[i].Steps {
-			if st.Op == snapshot.OpSource && st.Vertex >= 0 {
+			if st.Op != snapshot.OpSource && st.Vertex >= 0 {
 				out[st.Vertex] = true
 			}
 		}

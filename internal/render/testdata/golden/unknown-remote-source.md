@@ -6,7 +6,7 @@
 
 **Why:** We cannot tell from the build records. Here is what is left to check:
 
-- The content that this step gets from a URL or a Git repository may have changed. Check whether that address always gives the same content.
+- The content that this step, or a step before it, gets from a URL or a Git repository may have changed. Check whether that address always gives the same content.
 
 **What it cost:** This step ran for 120ms.
 

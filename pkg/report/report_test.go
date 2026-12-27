@@ -67,7 +67,7 @@ func TestEnumValues(t *testing.T) {
 		},
 		"ChangeKind": {"instruction", "added", "removed", "moved", "base-image", "environment", "remote-source", "other-field"},
 		"Possible": {
-			"source-content", "ignore-patterns", "remote-source", "no-cache-filter", "withheld-input", "not-examined", "incomplete-cache",
+			"source-content", "ignore-patterns", "remote-source", "no-cache", "no-cache-filter", "withheld-input", "not-examined", "incomplete-cache",
 		},
 	}
 	got := enumValues(t, "report.go")
