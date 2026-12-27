@@ -71,7 +71,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | Value | Meaning |
 |---|---|
 | `instruction` | The line has other text. When only the directory that it copies from or the source path of a mount differs, that alone does not make the step miss, because BuildKit looks at the content there. |
-| `added`, `removed` | Only one of the builds ran the line. The Dockerfiles can still both have it: a build of another target leaves stages out. |
+| `added`, `removed` | Only one of the builds ran the line. The Dockerfiles can still both have it: a build of another target leaves stages out, and BuildKit runs a line that two stages share once, until something before it changes in one of them. |
 | `moved` | The line is in another place. |
 | `base-image` | A `FROM` line loads another image, which can happen when the line itself is the same. On a `COPY`, `ADD` or `RUN` line, an image that it copies from or mounts by name is another one. |
 | `environment` | An environment variable was added, removed or given another value. |

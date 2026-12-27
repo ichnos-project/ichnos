@@ -58,6 +58,7 @@ type update struct {
 	cached    bool
 	started   timestamp
 	completed timestamp
+	noInputs  bool
 }
 
 func encodeTimestamp(ts timestamp) []byte {
@@ -76,7 +77,9 @@ func encodeVertex(u update) []byte {
 	if u.digest != "" {
 		b = pbString(b, 1, u.digest)
 	}
-	b = pbString(b, 2, "sha256:input")
+	if !u.noInputs {
+		b = pbString(b, 2, "sha256:input")
+	}
 	if u.name != "" {
 		b = pbString(b, 3, u.name)
 	}
@@ -410,8 +413,8 @@ func TestReadStatusFold(t *testing.T) {
 			if len(got) != 1 {
 				t.Fatalf("readStatus() returned %d vertices, want 1", len(got))
 			}
-			if got[0].hit() != tt.wantHit || got[0].lostHit() != tt.wantLostHit {
-				t.Errorf("hit() = %v, lostHit() = %v, want %v, %v", got[0].hit(), got[0].lostHit(), tt.wantHit, tt.wantLostHit)
+			if got[0].cached != tt.wantHit || got[0].lostHit != tt.wantLostHit {
+				t.Errorf("cached = %v, lostHit = %v, want %v, %v", got[0].cached, got[0].lostHit, tt.wantHit, tt.wantLostHit)
 			}
 		})
 	}
@@ -437,6 +440,98 @@ func TestReadStatusTimes(t *testing.T) {
 	}
 	if backwards[0].started != ts(50, 0) || backwards[0].completed != ts(40, 0) {
 		t.Errorf("completion before start = %+v, want it kept", backwards[0])
+	}
+}
+
+// TestReadStatusRuns checks how the updates that BuildKit v0.34.0 writes tell a
+// step that ran from one that used the cache, in every order of the updates.
+func TestReadStatusRuns(t *testing.T) {
+	const d = "sha256:d"
+	idle := update{digest: d, name: "[2/3] RUN make"}
+	at := func(cached bool, from, to int64) update {
+		return update{digest: d, name: "[2/3] RUN make", cached: cached, started: ts(from, 0), completed: ts(to, 0)}
+	}
+	unpacked := func(from, to int64) update {
+		u := at(false, from, to)
+		u.noInputs = true
+		return u
+	}
+	failed := func(u update) update {
+		u.err = "failed"
+		return u
+	}
+	tests := []struct {
+		name     string
+		updates  []update
+		noInputs bool
+		want     vertexStatus
+	}{
+		{"loaded", []update{idle, at(true, 5, 6)}, false, vertexStatus{cached: true, started: ts(5, 0), completed: ts(6, 0)}},
+		{"loaded, then extracted", []update{at(true, 5, 9), unpacked(6, 7), unpacked(7, 8)}, false, vertexStatus{cached: true, started: ts(5, 0), completed: ts(9, 0)}},
+		{"not needed", []update{idle, at(true, 5, 5)}, false, vertexStatus{cached: true, started: ts(5, 0), completed: ts(5, 0)}},
+		{"ran, then unpacked", []update{at(false, 7, 10), unpacked(10, 12)}, false, vertexStatus{started: ts(7, 0), completed: ts(12, 0)}},
+		{"needed later", []update{idle, at(true, 5, 5), at(false, 7, 10)}, false, vertexStatus{started: ts(7, 0), completed: ts(10, 0)}},
+		{"needed while another step starts", []update{at(true, 5, 5), {digest: d, started: ts(4, 0)}, at(false, 4, 10)}, false, vertexStatus{started: ts(4, 0), completed: ts(10, 0)}},
+		{"needed later and loaded", []update{at(true, 5, 5), at(true, 7, 8)}, false, vertexStatus{cached: true, started: ts(5, 0), completed: ts(8, 0)}},
+		{"needed later and failed", []update{at(true, 5, 5), failed(at(false, 7, 10))}, false, vertexStatus{errored: true, started: ts(7, 0), completed: ts(10, 0)}},
+		{"lost, then ran", []update{failed(at(true, 5, 6)), at(false, 7, 10)}, false, vertexStatus{lostHit: true, errored: true, started: ts(7, 0), completed: ts(10, 0)}},
+		{"lost, then loaded", []update{failed(at(true, 5, 6)), at(true, 7, 8)}, false, vertexStatus{cached: true, errored: true, started: ts(5, 0), completed: ts(8, 0)}},
+		{"lost, then loaded and unpacked", []update{failed(at(true, 5, 6)), at(true, 7, 8), unpacked(9, 10)}, false, vertexStatus{cached: true, errored: true, started: ts(5, 0), completed: ts(10, 0)}},
+		{"loaded, lost, then ran", []update{at(true, 5, 6), failed(at(false, 5, 7)), at(false, 8, 10)}, false, vertexStatus{lostHit: true, errored: true, started: ts(5, 0), completed: ts(10, 0)}},
+		{"loaded one output, then ran", []update{at(true, 5, 6), at(false, 7, 10)}, false, vertexStatus{started: ts(7, 0), completed: ts(10, 0)}},
+		{"no inputs, not needed", []update{idle, at(false, 5, 6)}, true, vertexStatus{skipped: true, started: ts(5, 0), completed: ts(6, 0)}},
+		{"no inputs, loaded", []update{at(false, 5, 6), at(true, 7, 8)}, true, vertexStatus{cached: true, started: ts(5, 0), completed: ts(8, 0)}},
+		{"no inputs, loaded and unpacked", []update{at(false, 5, 6), at(true, 7, 8), at(false, 9, 10)}, true, vertexStatus{cached: true, started: ts(5, 0), completed: ts(10, 0)}},
+		{"no inputs, ran", []update{at(false, 5, 6), {digest: d, started: ts(9, 0)}, at(false, 9, 12)}, true, vertexStatus{started: ts(9, 0), completed: ts(12, 0), keyStarted: ts(5, 0)}},
+		{"no inputs, lost, then ran", []update{at(false, 5, 6), failed(at(true, 7, 8)), at(false, 9, 12)}, true, vertexStatus{lostHit: true, errored: true, started: ts(9, 0), completed: ts(12, 0), keyStarted: ts(5, 0)}},
+		{"no inputs, failed", []update{failed(at(false, 5, 6))}, true, vertexStatus{errored: true, started: ts(5, 0), completed: ts(6, 0)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for i := range tt.updates {
+				tt.updates[i].noInputs = tt.updates[i].noInputs || tt.noInputs
+			}
+			eachOrder(tt.updates, func(updates []update) {
+				got, err := readStatus(t.Context(), vertices(updates...), testLimits())
+				if err != nil {
+					t.Fatalf("readStatus() error = %v", err)
+				}
+				if len(got) != 1 || got[0].vertexStatus != tt.want {
+					t.Errorf("readStatus(%+v) = %+v, want %+v", updates, got, tt.want)
+				}
+			})
+		})
+	}
+}
+
+// eachOrder calls f with every order of s, which it changes in place.
+func eachOrder(s []update, f func([]update)) {
+	var permute func(k int)
+	permute = func(k int) {
+		if k == len(s) {
+			f(s)
+			return
+		}
+		for i := k; i < len(s); i++ {
+			s[k], s[i] = s[i], s[k]
+			permute(k + 1)
+			s[k], s[i] = s[i], s[k]
+		}
+	}
+	permute(0)
+}
+
+func TestReadStatusTimesOfImport(t *testing.T) {
+	const d, name = "sha256:d", "importing cache manifest from local:1"
+	got, err := readStatus(t.Context(), vertices(
+		update{digest: d, name: name, started: ts(5, 0), completed: ts(6, 0), noInputs: true},
+		update{digest: d, name: name, started: ts(8, 0), completed: ts(9, 0), noInputs: true},
+	), testLimits())
+	if err != nil {
+		t.Fatalf("readStatus() error = %v", err)
+	}
+	if want := (vertexStatus{started: ts(5, 0), completed: ts(9, 0)}); got[0].vertexStatus != want {
+		t.Errorf("readStatus() = %+v, want %+v", got[0].vertexStatus, want)
 	}
 }
 
@@ -512,9 +607,7 @@ func FuzzReadStatus(f *testing.F) {
 				t.Fatalf("digests %q, %q are not unique and sorted", got[i-1].digest, v.digest)
 			}
 		}
-		// Each vertex is cached or errored when any update about it says so,
-		// and has the kind of its last name.
-		want := map[string]vertex{}
+		updatesOf := map[string][]update{}
 		for rest := data; len(rest) > 0; {
 			n := binary.LittleEndian.Uint32(rest)
 			frame := rest[4 : 4+n]
@@ -532,30 +625,21 @@ func FuzzReadStatus(f *testing.F) {
 				if vertexErr != nil {
 					t.Fatalf("refVertex() of a stream that readStatus() accepted: %v", vertexErr)
 				}
-				w := want[u.digest]
-				w.cached, w.errored = w.cached || u.cached, w.errored || u.err != ""
-				if u.name != "" {
-					w.kind = classifyVertex(u.name[:min(len(u.name), maxNamePrefix)])
-				}
-				want[u.digest] = w
+				updatesOf[u.digest] = append(updatesOf[u.digest], u)
 			}
 		}
 		for _, v := range got {
-			if w := want[v.digest]; v.cached != w.cached || v.errored != w.errored || v.kind != w.kind {
-				t.Fatalf("vertex %q cached, errored, kind = %v, %v, %v, want %v, %v, %v", v.digest, v.cached, v.errored, v.kind, w.cached, w.errored, w.kind)
+			if want := refStatus(v.digest, updatesOf[v.digest]); v != want {
+				t.Fatalf("vertex %q = %+v, want %+v", v.digest, v, want)
 			}
 		}
 		again, err := readStatus(t.Context(), data, lim)
 		if err != nil || !reflect.DeepEqual(again, got) {
 			t.Fatalf("second readStatus() = %+v, %v, want %+v", again, err, got)
 		}
-		updates := make([]update, 0, len(got))
+		var updates []update
 		for _, v := range got {
-			u := update{digest: v.digest, name: kindNames[v.kind], cached: v.cached, started: v.started, completed: v.completed}
-			if v.errored {
-				u.err = "error"
-			}
-			updates = append(updates, u)
+			updates = append(updates, updatesFor(v, kindNames[v.kind])...)
 		}
 		if len(updates) == 0 {
 			return
@@ -611,10 +695,99 @@ func refField(b []byte) (refFieldValue, []byte, error) {
 	}
 }
 
-// refVertex reads the digest, last name, cached flag and error of one
-// Vertex message held in memory, as a reference for the streaming reader.
+// updatesFor returns updates that readStatus reads as v.
+func updatesFor(v vertex, name string) []update {
+	u := update{digest: v.digest, name: name, started: v.started, completed: v.completed, noInputs: v.skipped || v.keyStarted.valid}
+	if v.errored && !v.lostHit {
+		u.err = "error"
+	}
+	out := []update{u}
+	switch {
+	case v.cached:
+		// The start is on another update, because a cached one with the same
+		// start and completion is an assumed hit.
+		out[0].noInputs = true
+		out = append(out, update{digest: v.digest, cached: true, completed: v.completed})
+	case v.lostHit:
+		out = append(out, update{digest: v.digest, cached: true, err: "error", noInputs: u.noInputs})
+	}
+	if v.keyStarted.valid {
+		out = append(out, update{digest: v.digest, started: v.keyStarted, noInputs: true})
+	}
+	return out
+}
+
+// refStatus works out a vertex from all its updates at once, as a reference
+// for folding them one by one.
+func refStatus(digest string, updates []update) vertex {
+	v := vertex{digest: digest}
+	hasInputs := slices.ContainsFunc(updates, func(u update) bool { return !u.noInputs })
+	var loading, loaded, assumed bool
+	var ran, uncached []update
+	for _, u := range updates {
+		if u.name != "" {
+			v.kind = classifyVertex(u.name[:min(len(u.name), maxNamePrefix)])
+		}
+		v.errored = v.errored || u.err != ""
+		isAssumed := u.cached && u.started.valid && u.started == u.completed
+		assumed = assumed || isAssumed
+		loading = loading || u.cached && !isAssumed
+		loaded = loaded || u.cached && !isAssumed && u.completed.valid && u.err == ""
+		if !u.cached {
+			uncached = append(uncached, u)
+		}
+		if !u.cached && u.noInputs != hasInputs {
+			ran = append(ran, u)
+		}
+	}
+	starts, _ := timesOf(ran)
+	_, end := timesOf(uncached)
+	if !hasInputs && loaded && !v.errored {
+		starts = nil
+	}
+	all, last := timesOf(updates)
+	if len(all) > 0 {
+		v.started = all[0]
+	}
+	v.completed = last
+	if !hasInputs && v.kind == kindStep && len(starts) > 0 {
+		v.skipped = len(starts) == 1 && !loading && !assumed && !v.errored
+		if len(starts) > 1 {
+			v.keyStarted = starts[0]
+		}
+		starts = starts[1:]
+	}
+	if len(starts) > 0 {
+		v.started, v.completed = starts[0], end
+	}
+	v.cached = len(starts) == 0 && (loaded || (loading || assumed) && !v.errored)
+	v.lostHit = loading && v.errored && !v.cached
+	return v
+}
+
+// timesOf returns the distinct starts of the updates in order, and their
+// latest completion.
+func timesOf(updates []update) (starts []timestamp, end timestamp) {
+	var ends []timestamp
+	for _, u := range updates {
+		if u.started.valid {
+			starts = append(starts, u.started)
+		}
+		if u.completed.valid {
+			ends = append(ends, u.completed)
+		}
+	}
+	slices.SortFunc(starts, timestamp.compare)
+	if len(ends) > 0 {
+		end = slices.MaxFunc(ends, timestamp.compare)
+	}
+	return slices.Compact(starts), end
+}
+
+// refVertex reads one Vertex message held in memory, as a reference for the
+// streaming reader.
 func refVertex(msg []byte) (update, error) {
-	var u update
+	u := update{noInputs: true}
 	for len(msg) > 0 {
 		fl, rest, err := refField(msg)
 		if err != nil {
@@ -624,13 +797,53 @@ func refVertex(msg []byte) (update, error) {
 		switch fl.num {
 		case fieldVertexDigest:
 			u.digest = string(fl.bytes)
+		case fieldVertexInputs:
+			u.noInputs = false
 		case fieldVertexName:
 			u.name = string(fl.bytes)
 		case fieldVertexCached:
 			u.cached = fl.varint != 0
 		case fieldVertexError:
 			u.err = string(fl.bytes)
+		case fieldVertexStarted, fieldVertexCompleted:
+			var stamp timestamp
+			if stamp, err = refTimestamp(fl.bytes); err != nil {
+				return update{}, err
+			}
+			if fl.num == fieldVertexStarted {
+				u.started = stamp
+			} else {
+				u.completed = stamp
+			}
 		}
 	}
 	return u, nil
+}
+
+func refTimestamp(msg []byte) (timestamp, error) {
+	out := timestamp{valid: true}
+	for len(msg) > 0 {
+		fl, rest, err := refField(msg)
+		if err != nil {
+			return timestamp{}, err
+		}
+		msg = rest
+		switch fl.num {
+		case fieldTimestampSeconds:
+			switch {
+			case fl.varint <= maxTimestampSeconds:
+				out.seconds = int64(fl.varint)
+			case -fl.varint <= -minTimestampSeconds:
+				out.seconds = -int64(-fl.varint & math.MaxInt64)
+			default:
+				return timestamp{}, errors.New("seconds out of range")
+			}
+		case fieldTimestampNanos:
+			if fl.varint > maxTimestampNanos {
+				return timestamp{}, errors.New("nanoseconds out of range")
+			}
+			out.nanos = int32(fl.varint)
+		}
+	}
+	return out, nil
 }

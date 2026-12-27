@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ichnos-project/ichnos/pkg/snapshot"
 )
 
 // recordParts are the blobs of a synthetic build record. layout builds an
@@ -218,7 +220,7 @@ func TestDecodeRecordSimple(t *testing.T) {
 		if s.text != w.text || s.lines != w.lines {
 			t.Errorf("step %d text, lines = %q, %v, want %q, %v", i, s.text, s.lines, w.text, w.lines)
 		}
-		if has := s.vertex >= 0; has != w.has || (has && rec.vertices[s.vertex].hit() != w.hit) {
+		if has := s.vertex >= 0; has != w.has || (has && rec.vertices[s.vertex].cached != w.hit) {
 			t.Errorf("step %d vertex = %d, want present %v with hit %v", i, s.vertex, w.has, w.hit)
 		}
 	}
@@ -745,11 +747,14 @@ func prHitLines() map[string]map[string][]int {
 		"git-context-dockerignore": one(2, 3, 4, 5, 6),
 		"bind-mount":               one(2, 3),
 		"cache-mount-from":         one(2, 3),
+		"rerun-stage":              one(6),
+		"scratch-image":            one(2, 3),
 	}
 }
 
 func TestCollectFixtures(t *testing.T) {
 	checked := map[string]bool{}
+	rerunRecord := fixturePath(t, "rerun-stage", "pr")
 	for _, path := range fixturePaths(t) {
 		scenario, name := filepath.Base(filepath.Dir(path)), strings.TrimSuffix(filepath.Base(path), ".dockerbuild")
 		t.Run(scenario+"/"+name, func(t *testing.T) {
@@ -767,6 +772,10 @@ func TestCollectFixtures(t *testing.T) {
 					completed++
 				}
 			}
+			// BuildKit also counts the steps that it took as cached and then ran.
+			if path == rerunRecord {
+				cached += 3
+			}
 			if len(rec.vertices) != counts.Total || cached != counts.Cached || completed != counts.Completed {
 				t.Errorf("vertices, cached, completed = %d, %d, %d, want numTotalSteps %d, numCachedSteps %d, numCompletedSteps %d",
 					len(rec.vertices), cached, completed, counts.Total, counts.Cached, counts.Completed)
@@ -775,18 +784,16 @@ func TestCollectFixtures(t *testing.T) {
 				t.Fatal("Collect() found no build")
 			}
 			hits := map[string][]int{}
-			for _, b := range rec.builds {
+			snap := mustSnapshot(t, rec)
+			for _, p := range snap.Platforms {
 				lines := []int{}
-				for _, s := range b.steps {
-					if s.vertex >= len(rec.vertices) {
-						t.Fatalf("step %q has vertex %d of %d", s.id, s.vertex, len(rec.vertices))
-					}
-					if s.vertex >= 0 && rec.vertices[s.vertex].hit() {
-						lines = append(lines, s.lines.start)
+				for _, s := range p.Steps {
+					if s.Vertex >= 0 && s.Op != snapshot.OpSource && snap.Vertices[s.Vertex].Cached {
+						lines = append(lines, s.Lines.Start)
 					}
 				}
 				slices.Sort(lines)
-				hits[b.platform] = lines
+				hits[p.Platform] = lines
 			}
 			want, inTable := prHitLines()[scenario]
 			switch {

@@ -139,6 +139,23 @@ func newSnapshot(ctx context.Context, red redacted, lim snapshotLimits) (*snapsh
 			return nil, err
 		}
 		s.Platforms = append(s.Platforms, p)
+		for _, step := range p.Steps {
+			if step.Vertex < 0 {
+				continue
+			}
+			v := &red.vertices[step.Vertex]
+			switch {
+			case step.Op != snapshot.OpSource:
+				// A record has steps only when its build succeeded, and then a
+				// step was skipped because everything that reads it used the
+				// cache.
+				if v.skipped {
+					s.Vertices[step.Vertex].Cached = true
+				}
+			case v.keyStarted.valid:
+				s.Vertices[step.Vertex].Started = timeOf(v.keyStarted)
+			}
+		}
 	}
 	slices.SortStableFunc(s.Platforms, func(x, y snapshot.Platform) int { return cmp.Compare(x.Platform, y.Platform) })
 	return s, nil
@@ -160,8 +177,8 @@ func provenanceStateOf(p provenanceState) snapshot.ProvenanceState {
 
 func vertexOf(v redactedVertex) snapshot.Vertex {
 	out := snapshot.Vertex{
-		Cached:    v.hit(),
-		LostHit:   v.lostHit(),
+		Cached:    v.cached,
+		LostHit:   v.lostHit,
 		Errored:   v.errored,
 		Started:   timeOf(v.started),
 		Completed: timeOf(v.completed),

@@ -97,6 +97,8 @@ func labMisses() map[string][]string {
 		"multi-stage":              {"3" + content, "4 earlier-miss of 3", "5 earlier-miss of 3", "10 earlier-miss of 3"},
 		"bind-mount":               {"4" + content, "5 earlier-miss of 4"},
 		"cache-mount-from":         {"4" + content, "5 earlier-miss of 4"},
+		"rerun-stage":              {"2 incomplete-cache", "3 earlier-miss of 2", "4 earlier-miss of 2", "7 earlier-miss of 2 added@7"},
+		"scratch-image":            {},
 	}
 }
 

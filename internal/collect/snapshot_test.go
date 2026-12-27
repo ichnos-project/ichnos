@@ -580,6 +580,41 @@ func TestSnapshotGraph(t *testing.T) {
 	}
 }
 
+// TestSnapshotSkippedSteps checks that a step that BuildKit did not need is a
+// hit, and that a source is not, which BuildKit loads again in every build.
+func TestSnapshotSkippedSteps(t *testing.T) {
+	source, file := redStep(imageOp), redStep(`{"Op":{"file":{"actions":[{"Action":{"mkdir":{"path":"/src"}}}]}}}`)
+	file.vertex = 1
+	source.vertex = 0
+	skipped := redactedVertex{kind: kindStep, skipped: true}
+	s := newSnapshotOf(t, redacted{
+		vertices:   []redactedVertex{skipped, skipped, skipped},
+		builds:     []redactedBuild{{steps: []redactedStep{source, file}}},
+		provenance: provenanceRead,
+	})
+	checkSnapshot(t, s)
+	got := []bool{s.Vertices[0].Cached, s.Vertices[1].Cached, s.Vertices[2].Cached}
+	if want := []bool{false, true, false}; !slices.Equal(got, want) {
+		t.Errorf("cached source, file, vertex without a step = %v, want %v", got, want)
+	}
+}
+
+// TestSnapshotSourceTimes checks that a source's time covers its download,
+// which BuildKit does while it computes the cache key.
+func TestSnapshotSourceTimes(t *testing.T) {
+	s := mustSnapshot(t, collectFixture(t, fixturePath(t, "remote-add", "base")))
+	for _, step := range s.Platforms[0].Steps {
+		if step.SourceKind != snapshot.SourceHTTP {
+			continue
+		}
+		if v := s.Vertices[step.Vertex]; v.Completed.Sub(v.Started) < 100*time.Millisecond {
+			t.Errorf("the download took %v, want at least 100ms", v.Completed.Sub(v.Started))
+		}
+		return
+	}
+	t.Error("no step downloads a file")
+}
+
 // envStep returns a RUN step with the environment entries env.
 func envStep(env ...string) redactedStep {
 	quoted := make([]string, len(env))
@@ -1082,7 +1117,7 @@ func TestSnapshotRecordFacts(t *testing.T) {
 		noCache:  noCacheSetting{set: true, stages: "a,b"},
 		revision: strings.Repeat("ab", 20) + "-dirty",
 		vertices: []redactedVertex{
-			{kind: kindStep, cached: true, errored: true, started: ts(1, 5), completed: ts(3, 0)},
+			{kind: kindStep, lostHit: true, errored: true, started: ts(1, 5), completed: ts(3, 0)},
 			{kind: kindImport, errored: true},
 			{kind: kindExport},
 			{kind: kindInternal, cached: true},
@@ -1347,7 +1382,7 @@ func TestSnapshotGoldenAllFields(t *testing.T) {
 		vertices: []redactedVertex{
 			{kind: kindStep, cached: true, started: ts(1700000000, 5), completed: ts(1700000001, 0)},
 			{kind: kindInternal, started: ts(1700000000, 0), completed: ts(1700000000, 1)},
-			{kind: kindStep, cached: true, errored: true, started: ts(1700000002, 0), completed: ts(1700000003, 0)},
+			{kind: kindStep, lostHit: true, errored: true, started: ts(1700000002, 0), completed: ts(1700000003, 0)},
 			{kind: kindImport, errored: true},
 			{kind: kindExport, started: ts(1700000004, 0)},
 		},

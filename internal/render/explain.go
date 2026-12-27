@@ -71,7 +71,8 @@ const (
 	importFailed       = "Every cache import of this build failed."
 	importFailedAdvice = "Check that the cache in `--cache-from` exists, and that this build is signed in and allowed to read it."
 	cacheNotUsed       = "The build imported a cache, and no step used it."
-	cacheNotUsedAdvice = "Check that `--cache-from` names the cache that the base build exports, for the same platform."
+	cacheNotUsedAdvice = "Check that `--cache-from` names the cache that the base build exports, for the same platform. If it does, check that the base build exports it with " + maxMode
+	maxMode            = "`mode=max`: the default, `mode=min`, keeps only the steps whose layers are in the final image."
 )
 
 func incompleteAdvice(cache *report.Cache) string {
@@ -86,7 +87,7 @@ func incompleteAdvice(cache *report.Cache) string {
 		return "The build record shows no cache import, so the builder's own cache may have dropped the step. " +
 			"An import of an empty local cache leaves no trace in a record: if this build has one, check that the base build filled it."
 	}
-	return "Check that the base build exports its cache with `mode=max`: the default, `mode=min`, keeps only the steps whose layers are in the final image."
+	return "Check that the base build exports its cache with " + maxMode
 }
 
 func explainUnknown(m *report.Miss, cache *report.Cache) explanation {
@@ -179,9 +180,9 @@ func changeText(c report.Change, missed report.Step) string {
 	case report.ChangeInstruction:
 		return "The text of " + line + " is not the same as in the base build."
 	case report.ChangeAdded:
-		return capitalize(line) + " is not in the base build."
+		return "The base build did not run " + line + " here. If the line is not new, something before it in its stage may have changed."
 	case report.ChangeRemoved:
-		return "The base build has a step before this one that is gone: " + where(c.Step) + " of its Dockerfile (" + codeSpan(c.Step.Text) + ")."
+		return "The base build ran a step before this one that this build did not: " + where(c.Step) + " of its Dockerfile (" + codeSpan(c.Step.Text) + ")."
 	case report.ChangeMoved:
 		return capitalize(line) + " is in another place than in the base build."
 	case report.ChangeBaseImage:

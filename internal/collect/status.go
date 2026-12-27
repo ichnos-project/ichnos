@@ -22,23 +22,26 @@ type vertex struct {
 	vertexStatus
 }
 
-// vertexStatus is what the updates about a vertex say. BuildKit repeats a
-// vertex in later updates and leaves out cached there, so cached is true if
-// any update says so, and errored is true if any update has an error.
+// vertexStatus is what the updates about a vertex say, as foldedVertex.status
+// reads them.
 type vertexStatus struct {
-	cached    bool
-	errored   bool
-	started   timestamp
-	completed timestamp
+	// cached is true if the vertex used the cache.
+	cached bool
+	// lostHit is true if BuildKit had a cached result and could not read it, so
+	// that it ran the vertex.
+	lostHit bool
+	// errored is true if any update has an error.
+	errored bool
+	// skipped is true for a vertex without inputs that neither ran nor
+	// reported a hit: BuildKit only computed its cache key.
+	skipped bool
+	// started and completed are when the vertex ran, or else the time that all
+	// its updates cover.
+	started, completed timestamp
+	// keyStarted is when BuildKit began to compute the cache key of a vertex
+	// without inputs that then ran. A source can download its content then.
+	keyStarted timestamp
 }
-
-// hit reports whether the vertex used the cache. A vertex that reported a
-// hit and then an error lost the hit: BuildKit could not load the cached
-// result, so it ran the step again.
-func (s vertexStatus) hit() bool { return s.cached && !s.errored }
-
-// lostHit reports whether the vertex reported a hit and then an error.
-func (s vertexStatus) lostHit() bool { return s.cached && s.errored }
 
 // timestamp is a protobuf Timestamp. It is not a time.Time, so that values
 // that hold it share no pointers.
@@ -102,6 +105,7 @@ const (
 	fieldStatusVertexes = 1
 
 	fieldVertexDigest    = 1
+	fieldVertexInputs    = 2
 	fieldVertexName      = 3
 	fieldVertexCached    = 4
 	fieldVertexStarted   = 5
@@ -136,8 +140,13 @@ func (b *blobReader) readStatus(ctx context.Context, r *bufio.Reader, size int64
 		return nil, &LimitError{What: "vertices", Limit: int64(b.lim.vertices)}
 	}
 	b.vertices += len(f.vertices)
-	slices.SortFunc(f.vertices, func(a, b vertex) int { return cmp.Compare(a.digest, b.digest) })
-	return f.vertices, nil
+	out := make([]vertex, len(f.vertices))
+	for i := range f.vertices {
+		v := &f.vertices[i]
+		out[i] = vertex{digest: v.digest, kind: v.kind, vertexStatus: v.status()}
+	}
+	slices.SortFunc(out, func(a, b vertex) int { return cmp.Compare(a.digest, b.digest) })
+	return out, nil
 }
 
 // folder folds the updates of one status stream into vertices. A stream
@@ -147,8 +156,117 @@ func (b *blobReader) readStatus(ctx context.Context, r *bufio.Reader, size int64
 // does not matter.
 type folder struct {
 	index    map[string]int
-	vertices []vertex
+	vertices []foldedVertex
 	b        *blobReader
+}
+
+// foldedVertex is what every update about one vertex says together. BuildKit
+// sorts the updates that it sends at once by their start, so their order says
+// nothing.
+type foldedVertex struct {
+	digest string
+	kind   vertexKind
+	// hasInputs is true if any update names an input.
+	hasInputs bool
+	errored   bool
+	// loading is true if BuildKit tried to load the result from a cache, and
+	// loaded if it did. After a failure it tries the next cached result. It can
+	// also find later that a layer of a loaded result is missing, and then
+	// reports an error and runs the vertex.
+	loading, loaded bool
+	// assumed is true if BuildKit took the vertex as cached because a vertex
+	// that reads it started first. It then runs the vertex after all when
+	// another one needs the result.
+	assumed bool
+	// span covers every update. runs covers those that are not cached and name
+	// an input, and bare those that name none: BuildKit's updates about
+	// unpacking a layer name none, even for a vertex that has inputs.
+	span, runs, bare interval
+	// secondBare is the second earliest start in bare.
+	secondBare timestamp
+}
+
+// interval is an earliest start and a latest completion.
+type interval struct {
+	started, completed timestamp
+}
+
+func (i *interval) add(started, completed timestamp) {
+	if started.valid && (!i.started.valid || started.compare(i.started) < 0) {
+		i.started = started
+	}
+	if completed.valid && (!i.completed.valid || completed.compare(i.completed) > 0) {
+		i.completed = completed
+	}
+}
+
+func (v *foldedVertex) add(u *vertexUpdate) {
+	if u.named {
+		v.kind = u.kind
+	}
+	v.hasInputs = v.hasInputs || u.hasInputs
+	v.errored = v.errored || u.errored
+	v.span.add(u.started, u.completed)
+	switch {
+	case u.cached && u.started.valid && u.started == u.completed:
+		// Loading takes time, so one time for both is an assumed hit.
+		v.assumed = true
+	case u.cached:
+		v.loading = true
+		v.loaded = v.loaded || u.completed.valid && !u.errored
+	case u.hasInputs:
+		v.runs.add(u.started, u.completed)
+	default:
+		v.addBare(u)
+	}
+}
+
+func (v *foldedVertex) addBare(u *vertexUpdate) {
+	first := v.bare.started
+	switch {
+	case !u.started.valid || !first.valid || u.started == first:
+	case u.started.compare(first) < 0:
+		v.secondBare = first
+	case !v.secondBare.valid || u.started.compare(v.secondBare) < 0:
+		v.secondBare = u.started
+	}
+	v.bare.add(u.started, u.completed)
+}
+
+// status says whether the vertex used the cache, and when it ran.
+func (v *foldedVertex) status() vertexStatus {
+	run, keyStarted := v.runs, timestamp{}
+	keyOnly := false
+	switch {
+	case v.hasInputs:
+		// Unpacking the layers that a run made is a part of it.
+		run.add(timestamp{}, v.bare.completed)
+	case v.loaded && !v.errored:
+		// What is left are updates about the cache key and unpacking layers.
+	case v.kind == kindStep:
+		// The first start of a step without inputs is not a run: BuildKit
+		// computes the cache key then.
+		run = interval{started: v.secondBare, completed: v.bare.completed}
+		keyOnly = v.bare.started.valid && !run.started.valid
+		if run.started.valid {
+			keyStarted = v.bare.started
+		}
+	default:
+		run = v.bare
+	}
+	ran := run.started.valid
+	s := vertexStatus{
+		cached:    !ran && (v.loaded || !v.errored && (v.loading || v.assumed)),
+		errored:   v.errored,
+		started:   v.span.started,
+		completed: v.span.completed,
+	}
+	s.lostHit = v.loading && v.errored && !s.cached
+	s.skipped = keyOnly && !s.cached && !s.errored
+	if ran {
+		s.started, s.completed, s.keyStarted = run.started, run.completed, keyStarted
+	}
+	return s
 }
 
 func (f *folder) frame(s *pbReader) error {
@@ -198,8 +316,14 @@ func (f *folder) frame(s *pbReader) error {
 // vertexUpdate is one update of a vertex. named is false when it has no
 // name, and then its kind says nothing.
 type vertexUpdate struct {
-	vertex
-	named bool
+	digest    string
+	kind      vertexKind
+	named     bool
+	hasInputs bool
+	cached    bool
+	errored   bool
+	started   timestamp
+	completed timestamp
 }
 
 func (f *folder) fold(u vertexUpdate) error {
@@ -210,20 +334,9 @@ func (f *folder) fold(u vertexUpdate) error {
 		}
 		i = len(f.vertices)
 		f.index[u.digest] = i
-		f.vertices = append(f.vertices, vertex{digest: u.digest})
+		f.vertices = append(f.vertices, foldedVertex{digest: u.digest})
 	}
-	v := &f.vertices[i]
-	if u.named {
-		v.kind = u.kind
-	}
-	v.cached = v.cached || u.cached
-	v.errored = v.errored || u.errored
-	if u.started.valid && (!v.started.valid || u.started.compare(v.started) < 0) {
-		v.started = u.started
-	}
-	if u.completed.valid && (!v.completed.valid || u.completed.compare(v.completed) > 0) {
-		v.completed = u.completed
-	}
+	f.vertices[i].add(&u)
 	return nil
 }
 
@@ -250,6 +363,9 @@ func (b *blobReader) readVertex(m *pbReader) (vertexUpdate, error) {
 		switch num {
 		case fieldVertexDigest:
 			u.digest, err = b.readDigest(m)
+		case fieldVertexInputs:
+			u.hasInputs = true
+			err = m.skip(wire)
 		case fieldVertexName:
 			u.kind, u.named, err = b.readName(m)
 		case fieldVertexCached:

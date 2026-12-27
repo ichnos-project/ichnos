@@ -26,6 +26,8 @@ Step names are not kept, because BuildKit expands build argument values into the
 
 The cached flag, the lost hit, the times and the kind are on `vertices[]`, and a step points to its vertex with `vertex`: a record without provenance has vertices but no steps, and so still has timing and hit rates, cache imports and exports are vertices with no step, and a vertex that two platforms share is stored once.
 
+BuildKit can report a step as cached and then run it, because another step turned out to need it, or because the cached result could not be read: such a step is not `cached`, and its times are those of the run. A step that BuildKit did not need, because everything that reads it used the cache, is `cached`. For a step without inputs, such as a `WORKDIR` after `FROM scratch`, only the provenance shows that. The time of a source step includes its download.
+
 ## Field Reference
 
 All names are as in the JSON. A field left out means `false`, zero or empty, with three exceptions:
