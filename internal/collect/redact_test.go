@@ -830,6 +830,7 @@ func TestIsCredentialName(t *testing.T) {
 		"DB_PASS", "DOCKER_PASS", "REGISTRY_PASSWD", "MYSQL_PWD", "GPG_PASSPHRASE", "GH_PAT", "GITHUB_PAT",
 		"CI_JOB_JWT", "BEARER", "AWS_CREDENTIALS", "NPM_CREDS", "API_KEYS", "KEYS", "TOKENS", "SECRETS",
 		"DB_PASSWORDS", "session_cookies", "githubTokens",
+		"SECRETKEY", "ACCESSKEY", "PRIVATEKEY", "SSHKEY", "AUTHKEY", "MASTERKEY", "SIGNINGKEY", "ENCRYPTIONKEY", "DBPASS", "awsSecretkey", "PGPASS", "PASSCODE", "GPG_KEY",
 		"GPGPASSPHRASE", "DBPASSWD", "MYSQLPWD", "sigs", "auths", "PATS", "JWTS", "creds", "keys",
 	} {
 		if !isCredentialName(name) {
@@ -845,6 +846,60 @@ func TestIsCredentialName(t *testing.T) {
 	} {
 		if isCredentialName(name) {
 			t.Errorf("isCredentialName(%q) = true, want false", name)
+		}
+	}
+}
+
+// TestPublicKeyIDs checks that a step keeps the public key fingerprints that the
+// official Python and PHP images set, and that nothing else passes as one.
+func TestPublicKeyIDs(t *testing.T) {
+	id, other := strings.Repeat("A1", 20), strings.Repeat("B2", 20)
+	for _, tt := range []struct {
+		entry  string
+		public bool
+	}{
+		{"GPG_KEY=" + id, true},
+		{"GPG_KEYS=" + id + " " + other, true},
+		{"GPG_KEYS=" + id + "  \t" + other + " ", true},
+		{"GPG_KEY=" + strings.ToLower(id), false},
+		{"GPG_KEY=" + id[1:], false},
+		{"GPG_KEY=" + id + "A", false},
+		{"GPG_KEY=" + id[1:] + "G", false},
+		{"GPG_KEYS=" + id + " abcd", false},
+		{"GPG_KEYS=" + id + "," + other, false},
+		{"API_KEY=" + id, false},
+		{"MY_GPG_KEY=" + id, false},
+		{"gpg_key=" + id, false},
+		{"GPG_KEY= ", false},
+	} {
+		env := []any{"PATH=/bin", tt.entry, "C=d"}
+		op := map[string]any{"Op": map[string]any{"exec": map[string]any{"meta": map[string]any{"args": []any{"make"}, "env": env}}}}
+		s := mustSnapshot(t, recordWith(t, nil, op))
+		step := s.Platforms[0].Steps[0]
+		if step.Withheld == tt.public {
+			t.Errorf("a step with %q is withheld: %v, want %v", tt.entry, step.Withheld, !tt.public)
+		}
+		name, _, _ := strings.Cut(tt.entry, "=")
+		for _, e := range s.Platforms[0].Environments[step.Environment] {
+			if e.Name == name && e.Withheld == tt.public {
+				t.Errorf("%q is withheld: %v, want %v", tt.entry, e.Withheld, !tt.public)
+			}
+		}
+	}
+}
+
+// TestPublicKeyIDThenSecret checks that a value is judged for each step,
+// although the hasher keeps what it learned of a name from the step before.
+func TestPublicKeyIDThenSecret(t *testing.T) {
+	op := func(value string) map[string]any {
+		return map[string]any{"Op": map[string]any{"exec": map[string]any{"meta": map[string]any{"args": []any{"make"}, "env": []any{"GPG_KEY=" + value}}}}}
+	}
+	id := strings.Repeat("A1", 20)
+	p := mustSnapshot(t, recordWith(t, nil, op(id), op("hunter2secret"), op(id))).Platforms[0]
+	for i, want := range []bool{false, true, false} {
+		e := p.Environments[p.Steps[i].Environment][0]
+		if p.Steps[i].Withheld != want || e.Withheld != want || e.Value.IsZero() != want {
+			t.Errorf("step %d withheld = %v with %+v, want %v", i, p.Steps[i].Withheld, e, want)
 		}
 	}
 }
@@ -1008,6 +1063,21 @@ func TestRedactTimeIsLinear(t *testing.T) {
 		{"labels that are not credentials", func(n int) string { return strings.Repeat("ab: ", n/4) }},
 		{"one long name before many labels", func(n int) string { return strings.Repeat("a", n/2) + strings.Repeat(" :", n/4) }},
 		{"options that are not credentials", func(n int) string { return strings.Repeat(" -a b", n/5) }},
+		{"attached options inside one another's quotes", func(n int) string { return strings.Repeat(` -ux'\''`, n/8) }},
+		{"options inside one another's quotes", func(n int) string { return strings.Repeat(` -u \'"'`, n/8) }},
+		{"options inside one another's continuations", func(n int) string { return strings.Repeat("-U=?\\\n", n/6) }},
+		{"attached options after quotes", func(n int) string { return strings.Repeat(`\"-ux`, n/6) }},
+		{"listed options with no colon", func(n int) string { return strings.Repeat(`'-u',"x`, n/7) }},
+		{"quoted options inside one another's words", func(n int) string { return strings.Repeat(`"--token" '`, n/11) }},
+		{"quoted options inside escaped quotes", func(n int) string { return strings.Repeat(`"--token",\"`, n/12) }},
+		{"values inside one another", func(n int) string { return strings.Repeat(` --token \`, n/10) }},
+		{"passwords inside one another", func(n int) string { return strings.Repeat(` -u 'a:"`, n/8) }},
+		{"users with escaped colons", func(n int) string { return strings.Repeat(`-ux\:\ `, n/7) }},
+		{"users with escaped colons before a password", func(n int) string { return strings.Repeat(`-ux\:\ `, n/7) + ":p" }},
+		{"quoted users with escaped colons", func(n int) string { return strings.Repeat(`-u"\:\ `, n/7) + `:p` }},
+		{"users before a password in quotes", func(n int) string { return strings.Repeat(`-u"\ `, n/10) + ":" + strings.Repeat("p", n/2) + `"` }},
+		{"values joined to quoted options", func(n int) string { return strings.Repeat(`"-u"x\:\ `, n/9) }},
+		{"listed options in continued strings", func(n int) string { return strings.Repeat("'-u',\\\n\"x", n/9) }},
 		{"a user:password whose quote does not close", func(n int) string { return "curl -u\"" + strings.Repeat("a:", n/2) }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1016,6 +1086,30 @@ func TestRedactTimeIsLinear(t *testing.T) {
 				t.Errorf("text() of 16 times the length took %.1f times as long, want about 16", ratio)
 			}
 		})
+	}
+}
+
+// TestWordReader checks every string of up to 6 of the bytes that matter, from
+// every start: both ways to find the end of a word agree with valueEnd.
+func TestWordReader(t *testing.T) {
+	texts := []string{""}
+	for i := 0; len(texts[i]) < 6; i++ {
+		for _, c := range []string{" ", "'", `"`, `\`, ":", "x"} {
+			texts = append(texts, texts[i]+c)
+		}
+	}
+	for _, s := range texts {
+		for _, w := range []wordReader{{s: s, colon: -1}, {s: s, colon: -1, ends: wordEnds(s)}} {
+			for i := range len(s) {
+				want := valueEnd(s, i)
+				if end, hasColon := w.word(i); end != want || hasColon != strings.Contains(s[i:want], ":") {
+					t.Fatalf("word(%d) of %q = %d, %v, want %d and whether that word has a colon", i, s, end, hasColon, want)
+				}
+				if got, all := (&wordReader{s: s}).userEnd(i), userEnds(s)[i]; got != all {
+					t.Fatalf("userEnd(%d) of %q = %v, but userEnds() has %v", i, s, got, all)
+				}
+			}
+		}
 	}
 }
 
@@ -1302,6 +1396,47 @@ func TestRedactText(t *testing.T) {
 		{`RUN curl -u "ci":abcd https://x`, `RUN curl -u "ci":*** https://x`, true},
 		{`RUN curl -u "ci:a\"b" https://x`, `RUN curl -u "ci:***" https://x`, true},
 		{`RUN curl -u ci\:x:ab https://x`, `RUN curl -u ci\:x:*** https://x`, true},
+		{`RUN ["mysql", "--password", "ab cd", "db"]`, `RUN ["mysql", "--password", "***", "db"]`, true},
+		{`RUN ["mysql","--password","a\"b","db"]`, `RUN ["mysql","--password","***","db"]`, true},
+		{"RUN [\"mysql\", \"--password\", \\\n  \"abcd\"]", "RUN [\"mysql\", \"--password\", \\\n  \"***\"]", true},
+		{`RUN ["mysql", "--password", "abcd`, `RUN ["mysql", "--password", "***`, true},
+		{`RUN ["curl", "-u", "ci:abcd", "https://x"]`, `RUN ["curl", "-u", "ci:***", "https://x"]`, true},
+		{`RUN ["curl", "-u", "ci:abcd`, `RUN ["curl", "-u", "***`, true},
+		{`RUN python -c "run(['curl', '-u', 'ci:abcd'])"`, `RUN python -c "run(['curl', '-u', 'ci:***'])"`, true},
+		{`RUN ["curl", "-uci:abcd", "https://x"]`, `RUN ["curl", "-uci:***`, true},
+		{`RUN sh -c "--password abcd"`, `RUN sh -c "--password ***`, true},
+		{`RUN mysql "--password" SEKRET12 db`, `RUN mysql "--password" *** db`, true},
+		{`RUN mysql '--password' "SEK RET12" db`, `RUN mysql '--password' *** db`, true},
+		{"RUN mysql '--password' \\\n  SEKRET12", "RUN mysql '--password' \\\n  ***", true},
+		{`RUN mysql "--password"=SEKRET12 db`, `RUN mysql "--password"=*** db`, true},
+		{`RUN mysql "--password"="SEK RET12" db`, `RUN mysql "--password"=*** db`, true},
+		{`RUN curl "--user"="ci:SEKRET12" https://x`, `RUN curl "--user"="ci:***" https://x`, true},
+		{`RUN curl "-u"ci:SEKRET12 https://x`, `RUN curl "-u"ci:*** https://x`, true},
+		{`RUN curl "-u""ci:SEKRET12" https://x`, `RUN curl "-u""ci:***" https://x`, true},
+		{`RUN x "--password"= db`, `RUN x "--password"= db`, false},
+		{`CMD ["python", "-u"]`, `CMD ["python", "-u"]`, false},
+		{`RUN curl "-u" ci:SEKRET12 https://x`, `RUN curl "-u" ci:*** https://x`, true},
+		{`RUN curl "--user" "ci:SEKRET12" https://x`, `RUN curl "--user" "ci:***" https://x`, true},
+		{`RUN sh -c "run([\"mysql\", \"--password\", \"SEKRET12\"])"`, `RUN sh -c "run([\"mysql\", \"--password\", \"***\"])"`, true},
+		{`RUN sh -c "mysql \"--password\" \"SEKRET12\" db"`, `RUN sh -c "mysql \"--password\" \"***\" db"`, true},
+		{`RUN sh -c "curl \"-u\" \"ci:SEKRET12\" x"`, `RUN sh -c "curl \"-u\" \"ci:***\" x"`, true},
+		{`RUN sh -c "f([\"--password\", \"a\\\"SEKRET12\"])"`, `RUN sh -c "f([\"--password\", \"***\"])"`, true},
+		{`x "` + strings.Repeat(`\`, 15) + `"--password", ` + strings.Repeat(`\`, 15) + `"SEKRET12 y`, `x "` + strings.Repeat(`\`, 15) + `"--password", ` + strings.Repeat(`\`, 15) + `"***`, true},
+		{`RUN python -c "f(['--password', 'ab\'SEKRET12'])"`, `RUN python -c "f(['--password', '***'])"`, true},
+		{`RUN python -c "f(['--password', b'SEKRET12'])"`, `RUN python -c "f(['--password', b'***'])"`, true},
+		{`RUN python -c "f(['--password', pw])"`, `RUN python -c "f(['--password', pw])"`, false},
+		{`RUN ["mysql", "--password", ""]`, `RUN ["mysql", "--password", ""]`, false},
+		{`RUN x "--password \ --token SEKRET12`, `RUN x "--password *** ***`, true},
+		{`RUN x --password "--token" SEKRET12`, `RUN x --password *** ***`, true},
+		{`RUN x "--password"; make`, `RUN x "--password"; make`, false},
+		{"ENV GPG_KEY " + strings.Repeat("A1", 20), "ENV GPG_KEY " + strings.Repeat("A1", 20), false},
+		{"ENV GPG_KEY abcd", "ENV GPG_KEY ***", true},
+		{`RUN ["tool", "--password", "--verbose"]`, `RUN ["tool", "--password", "--verbose"]`, false},
+		{`CMD ["python", "-u", "app.py", "http://h.example:80"]`, `CMD ["python", "-u", "app.py", "http://h.example:80"]`, false},
+		{`CMD ["run", "-u1000", "a:b"]`, `CMD ["run", "-u1000", "a:b"]`, false},
+		{`RUN echo "--password" && echo "x"`, `RUN echo "--password" && echo "x"`, false},
+		{"ENV GPG_KEY=" + strings.Repeat("A1", 20) + " B=c", "ENV GPG_KEY=" + strings.Repeat("A1", 20) + " B=c", false},
+		{"ENV GPG_KEY=abcd", "ENV GPG_KEY=***", true},
 		{"RUN pip install -U requests && curl -uroot https://x", "RUN pip install -U requests && curl -uroot https://x", false},
 		{"RUN useradd -u 1000 app && pip install --user requests", "RUN useradd -u 1000 app && pip install --user requests", false},
 		{"RUN echo user: app && mkdir -p /a && docker run -p 8080:80 x", "RUN echo user: app && mkdir -p /a && docker run -p 8080:80 x", false},
@@ -1323,6 +1458,13 @@ func TestRedactText(t *testing.T) {
 		if twice := (scrubber{}).text(got, &again); twice != got || again != tt.matched {
 			t.Errorf("text(%q) = %q, %v, want it unchanged and %v", got, twice, again, tt.matched)
 		}
+	}
+}
+
+func TestPasswordAfterQuotedUser(t *testing.T) {
+	var withheld bool
+	if got := (scrubber{}).text(`RUN curl "-uci":SEKRET12 https://x`, &withheld); strings.Contains(got, "SEKRET12") || !withheld {
+		t.Errorf("text() = %q, %v, want no password and true", got, withheld)
 	}
 }
 
@@ -2169,6 +2311,9 @@ func FuzzRedactText(f *testing.F) {
 	f.Add("RUN curl -H ", "Authorization", "Bearer", "")
 	f.Add("  ", "password", "hunter2", "\nuser: app")
 	f.Add("://0://0://", "@", "0", "0")
+	f.Add("-u:\\ ", "Auth", "0", "1")
+	f.Add("-u: ", "Auth", "=", "0")
+	f.Add("RUN f(", "password", "hunter2", ")")
 	f.Fuzz(func(t *testing.T, prefix, name, value, suffix string) {
 		text := prefix + name + "=" + value + suffix
 		var withheld bool
@@ -2180,6 +2325,7 @@ func FuzzRedactText(f *testing.F) {
 		checkURLPassword(t, prefix, value, suffix)
 		checkLabeledValue(t, prefix, name, value, suffix)
 		checkProxyPassword(t, value)
+		checkQuotedOption(t, name, value)
 		checkURLToken(t, value)
 		checkKnownValue(t, prefix, value, suffix)
 		if !isCredentialName(name) || value == "" || !validName(name) {
@@ -2201,6 +2347,25 @@ func FuzzRedactText(f *testing.F) {
 			t.Errorf("text(%q) = %q, which holds the value %q", text, once, value)
 		}
 	})
+}
+
+// checkQuotedOption checks every way to quote an option and its value as two
+// strings, in a list and in a command.
+func checkQuotedOption(t *testing.T, name, value string) {
+	t.Helper()
+	option := "--" + name
+	if whole, _ := credentialOption(option); !whole || strings.HasPrefix(value, "-") || strings.ContainsAny(value, " \t\r\n\"'\\*") || len(value) < 4 || strings.Contains(option, value) {
+		return
+	}
+	for _, quote := range []string{`"`, `'`, `\"`, `\'`, `\\\"`} {
+		for _, separator := range []string{",", ", ", " ", " \\\n", ",\n\t"} {
+			text := "RUN x " + quote + option + quote + separator + quote + value + quote
+			var withheld bool
+			if got := (scrubber{}).text(text, &withheld); strings.Contains(got, value) || !withheld {
+				t.Errorf("text(%q) = %q, %v, want no %q and true", text, got, withheld, value)
+			}
+		}
+	}
 }
 
 func FuzzRedactOp(f *testing.F) {
@@ -2388,7 +2553,7 @@ func checkCredentialMembers(t *testing.T, v any) {
 			if entries, ok := child.([]any); ok && k == "env" {
 				for _, e := range entries {
 					entry, _ := e.(string)
-					if name, value, ok := strings.Cut(entry, "="); ok && isCredentialName(name) && value != "" && value != withheldValue {
+					if name, value, ok := strings.Cut(entry, "="); ok && isCredential(name, value) && value != "" && value != withheldValue {
 						t.Fatalf("environment entry %q kept its value", entry)
 					}
 				}

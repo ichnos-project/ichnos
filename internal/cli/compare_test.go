@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ichnos-project/ichnos/internal/collect"
 	"github.com/ichnos-project/ichnos/pkg/report"
 )
 
@@ -152,6 +154,14 @@ func TestCompareExitCodes(t *testing.T) {
 				t.Error("the error does not say what to do next")
 			}
 		})
+	}
+}
+
+func TestInternalFailureIsNoInputError(t *testing.T) {
+	err := inputError(t.Context(), "a", fmt.Errorf("%w: x", collect.ErrInternal))
+	var exit *ExitError
+	if !errors.As(err, &exit) || exit.Code != ExitInternal || exit.Hint != "" {
+		t.Errorf("inputError() = %+v, want code %d and no hint about the record", exit, ExitInternal)
 	}
 }
 

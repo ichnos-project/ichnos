@@ -12,6 +12,7 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -485,6 +486,29 @@ func TestReadArchiveLeavesNoGoroutine(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// TestJSONPanicIsAnError checks that a panic in the goroutine that reads JSON
+// neither ends the program nor passes for a blob of another kind, and that the
+// error says where it was without the text that it holds.
+func TestJSONPanicIsAnError(t *testing.T) {
+	data := `{"layers":[{}],"x":"(ichnos-fake-panic` + strings.Repeat("a", 2*pipeChunk) + `"}`
+	for want, read := range map[string]func(io.Reader, int64) (*jsonParts, error){
+		"string at regexp.go:": func(io.Reader, int64) (*jsonParts, error) {
+			regexp.MustCompile(data)
+			return &jsonParts{}, nil
+		},
+		"with length 1 at blob_test.go:": func(_ io.Reader, size int64) (*jsonParts, error) {
+			return &jsonParts{attrs: map[string]string{"x": strings.Fields(data)[size]}}, nil
+		},
+	} {
+		b := newBlobReader(testLimits())
+		b.readJSON = read
+		_, err := b.readBlob(t.Context(), strings.NewReader(data), int64(len(data)))
+		if !errors.Is(err, ErrInternal) || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "ichnos-fake") {
+			t.Errorf("readBlob() error = %v, want ErrInternal with %q and without the panic's text", err, want)
+		}
 	}
 }
 

@@ -17,8 +17,8 @@ type Collector interface {
 	// ErrNotRegularFile, ErrMalformedRecord, ErrUnsupportedRecord,
 	// ErrMultipleBuilds or a *LimitError when the record cannot be used, an
 	// error that wraps the file system's error, such as fs.ErrNotExist, when
-	// the file cannot be opened, and an error that wraps ctx.Err() when ctx
-	// ends first.
+	// the file cannot be opened, an error that wraps ctx.Err() when ctx ends
+	// first, and ErrInternal when Ichnos itself fails.
 	Collect(ctx context.Context, src Source) (*Record, error)
 }
 

@@ -935,10 +935,14 @@ func (r *stepReader) readEnv() (snapshot.Fingerprint, error) {
 		}
 		name, value, hasValue := bytes.Cut(entry, []byte("="))
 		var e envEntry
-		if k < len(h.last) && h.last[k].name == string(name) {
+		if k < len(h.last) && h.last[k].name == string(name) && !isPublicKeyName(h.last[k].name) {
 			e = envEntry{name: h.last[k].name, withheld: h.last[k].withheld}
 		} else {
-			e = envEntry{name: string(name), withheld: isCredentialName(string(name))}
+			e.name = string(name)
+			e.withheld = isCredentialName(e.name)
+			if isPublicKeyName(e.name) {
+				e.withheld = isCredential(e.name, string(value))
+			}
 		}
 		switch {
 		case e.withheld:

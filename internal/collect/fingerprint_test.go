@@ -1032,7 +1032,7 @@ func FuzzReadOp(f *testing.F) {
 			if i > 0 && got.env[i-1].Name >= e.Name {
 				t.Fatalf("readOp(%s) env is not sorted and distinct: %+v", op, got.env)
 			}
-			if e.Withheld != e.Value.IsZero() || (isCredentialName(e.Name) && !e.Withheld) {
+			if e.Withheld != e.Value.IsZero() || (isCredentialName(e.Name) && !isPublicKeyName(e.Name) && !e.Withheld) {
 				t.Fatalf("readOp(%s) env %+v is withheld wrongly", op, e)
 			}
 		}

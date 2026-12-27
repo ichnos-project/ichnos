@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
+	"runtime"
 	"slices"
+	"strings"
 )
 
 // blobReader reads the blobs of one record as they arrive. index.json, which
@@ -30,10 +33,13 @@ type blobReader struct {
 	// json reads each blob in a goroutine of its own, alongside the status
 	// reader, so it shares no state with the rest of blobReader.
 	json *jsonBlobReader
+	// readJSON is json.readJSON.
+	readJSON func(r io.Reader, size int64) (*jsonParts, error)
 }
 
 func newBlobReader(lim limits) *blobReader {
-	return &blobReader{lim: lim, br: bufio.NewReaderSize(nil, 64<<10), json: &jsonBlobReader{lim: lim}}
+	json := &jsonBlobReader{lim: lim}
+	return &blobReader{lim: lim, br: bufio.NewReaderSize(nil, 64<<10), json: json, readJSON: json.readJSON}
 }
 
 // jsonBlobReader reads blobs as JSON, and counts what the blobs read so far
@@ -93,8 +99,8 @@ type jsonParts struct {
 
 // readBlob reads one blob of size bytes from r as it arrives, through the
 // status stream reader and, at the same time, through the JSON reader. It
-// returns an error only when the archive cannot be read or a limit is
-// exceeded; that the blob is not of some kind is recorded in the blob.
+// returns an error only when the archive cannot be read, a limit is exceeded
+// or Ichnos itself fails; that the blob is not of some kind is recorded in the blob.
 func (b *blobReader) readBlob(ctx context.Context, r io.Reader, size int64) (*blob, error) {
 	out := &blob{size: size}
 	// A blob that does not fit in what is left of the JSON budget is not
@@ -113,7 +119,7 @@ func (b *blobReader) readBlob(ctx context.Context, r io.Reader, size int64) (*bl
 		small = bytes.NewBuffer(make([]byte, 0, size))
 		r = io.TeeReader(r, small)
 	default:
-		pipe = b.json.start(size)
+		pipe = b.startJSON(size)
 		r = io.TeeReader(r, pipe)
 	}
 	b.br.Reset(r)
@@ -130,7 +136,7 @@ func (b *blobReader) readBlob(ctx context.Context, r io.Reader, size int64) (*bl
 		out.json, jsonErr = pipe.wait(err)
 		out.jsonErr = jsonErr
 	case small != nil && err == nil:
-		out.json, jsonErr = b.json.readJSON(small, size)
+		out.json, jsonErr = b.readJSON(small, size)
 		out.jsonErr = jsonErr
 	}
 	switch {
@@ -139,7 +145,7 @@ func (b *blobReader) readBlob(ctx context.Context, r io.Reader, size int64) (*bl
 	case out.statusErr != nil && !errors.Is(out.statusErr, ErrMalformedRecord):
 		return nil, out.statusErr
 	}
-	if _, ok := errors.AsType[*LimitError](jsonErr); ok {
+	if _, ok := errors.AsType[*LimitError](jsonErr); ok || errors.Is(jsonErr, ErrInternal) {
 		return nil, jsonErr
 	}
 	return out, nil
@@ -163,19 +169,50 @@ type jsonResult struct {
 	err   error
 }
 
-// start reads a blob of size bytes as JSON, in a new goroutine, from what
+// startJSON reads a blob of size bytes as JSON, in a new goroutine, from what
 // is written to the returned pipe.
-func (b *jsonBlobReader) start(size int64) *jsonPipe {
+func (b *blobReader) startJSON(size int64) *jsonPipe {
 	chunk := int(min(size, pipeChunk))
 	r, w := io.Pipe()
 	done := make(chan jsonResult, 1)
+	read := b.readJSON
 	go func() {
-		parts, err := b.readJSON(bufio.NewReaderSize(r, chunk), size)
-		// A write that the reader no longer wants returns at once.
-		_ = r.CloseWithError(errNotValid)
-		done <- jsonResult{parts, err}
+		var res jsonResult
+		defer func() {
+			// The program's own handler does not see a panic in this
+			// goroutine.
+			if v := recover(); v != nil {
+				res = jsonResult{err: panicError(v)}
+			}
+			// A write that the reader no longer wants returns at once.
+			_ = r.CloseWithError(errNotValid)
+			done <- res
+		}()
+		res.parts, res.err = read(bufio.NewReaderSize(r, chunk), size)
 	}()
 	return &jsonPipe{w: w, buf: bufio.NewWriterSize(w, chunk), done: done}
+}
+
+// panicError returns an ErrInternal for a panic that the caller recovered, with
+// the line that caused it. It gives only the type of a value that is not the Go
+// runtime's, because it can hold text from a build record.
+func panicError(v any) error {
+	what := fmt.Sprintf("%T", v)
+	if err, ok := v.(runtime.Error); ok {
+		what = err.Error()
+	}
+	pcs := make([]uintptr, 32)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(1, pcs)])
+	for panicking := false; ; {
+		f, more := frames.Next()
+		if panicking && !strings.HasPrefix(f.Function, "runtime.") {
+			return fmt.Errorf("%w: %s at %s:%d", ErrInternal, what, path.Base(f.File), f.Line)
+		}
+		panicking = panicking || f.Function == "runtime.gopanic"
+		if !more {
+			return fmt.Errorf("%w: %s", ErrInternal, what)
+		}
+	}
 }
 
 // pipeChunk is the size of the buffers on each side of a jsonPipe.
