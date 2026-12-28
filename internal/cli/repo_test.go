@@ -201,10 +201,26 @@ func TestCompareRepoErrors(t *testing.T) {
 // TestCompareRepoTooManyCredentials checks two records that are each within the
 // limit on known credentials, and together over it.
 func TestCompareRepoTooManyCredentials(t *testing.T) {
-	err := redactorError(&collect.LimitError{})
+	path, _ := labPair("changed-build-arg")
+	dir, baseCommit, prCommit := twoCommits(t, "app.txt")
+	read := func(fill, commit string) build {
+		t.Helper()
+		planted := `"build-arg:TOKEN": "` + strings.Repeat(fill, 600_000) + `"`
+		b, err := readBuild(t.Context(), writeRecord(t, plant(t, path, `"build-arg:MODE": "ichnos-fake-one"`, planted)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.snapshot.Commit = commit
+		return b
+	}
+	base, pr := read("a", baseCommit), read("b", prCommit)
+	if _, err := compareBuilds(t.Context(), base, pr, ""); err != nil {
+		t.Errorf("compareBuilds() without a repository error = %v", err)
+	}
+	_, err := compareBuilds(t.Context(), base, pr, repoDir(dir))
 	var exit *ExitError
-	if !errors.As(err, &exit) || exit.Code != ExitNoInput || exit.Hint == "" {
-		t.Errorf("redactorError(LimitError) = %+v, want code %d and a hint", err, ExitNoInput)
+	if _, tooLarge := errors.AsType[*collect.LimitError](err); !tooLarge || !errors.As(err, &exit) || exit.Code != ExitNoInput || exit.Hint == "" {
+		t.Errorf("compareBuilds() error = %v, code %d, want a LimitError with code %d and a hint", err, exitCode(err), ExitNoInput)
 	}
 	if err := redactorError(errors.ErrUnsupported); exitCode(err) != ExitInternal {
 		t.Errorf("redactorError() of another error has code %d, want %d", exitCode(err), ExitInternal)
