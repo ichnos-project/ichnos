@@ -6,8 +6,8 @@
 
 **Why:** Nothing about this step changed, and the cache did not hold it.
 
-**What to do:** Check that the base build exports its cache with `mode=max`: the default, `mode=min`, keeps only the steps whose layers are in the final image.
+**What to do:** Check that the base build exports its cache with `mode=max`: the default, `mode=min`, keeps only the steps whose layers are in the final image. An inline cache is always `mode=min`: use a separate registry cache instead.
 
 **What it cost:** This step ran for 41.3s.
 
-Steps that used the cache: 3. Steps that missed it: 1.
+Cache hits: 3. Cache misses: 1.

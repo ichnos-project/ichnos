@@ -11,7 +11,7 @@
 
 **What it cost:** This step ran for 120ms. 2 later steps that build on it missed too, with 1h 3m of step time. Of those, these also have a change of their own: line 6.
 
-Steps that used the cache: 2. Steps that missed it: 5.
+Cache hits: 2. Cache misses: 5.
 
 <details>
 <summary>Misses that do not follow from the first one: 2</summary>
@@ -22,7 +22,7 @@ Steps that used the cache: 2. Steps that missed it: 5.
 
 ### Platform `linux/arm64`
 
-**No step missed the cache.** Steps that used it: 7.
+**No step missed the cache.** Cache hits: 7.
 
 Platforms not compared, because only the base build has steps for them: `linux/s390x`.
 

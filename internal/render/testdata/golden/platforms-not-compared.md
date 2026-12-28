@@ -2,7 +2,7 @@
 
 ### Platform `linux/amd64`
 
-**No step missed the cache.** Steps that used it: 9.
+**No step missed the cache.** Cache hits: 9.
 
 Platforms not compared, because only the base build has steps for them: `linux/386`, `linux/s390x`.
 

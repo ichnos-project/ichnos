@@ -6,4 +6,4 @@
 
 **Why:** We cannot tell from the build records, and they give no cause to check.
 
-Steps that used the cache: 3. Steps that missed it: 1.
+Cache hits: 3. Cache misses: 1.

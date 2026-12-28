@@ -10,4 +10,4 @@
 
 **What it cost:** This step ran for 41.3s.
 
-Steps that used the cache: 3. Steps that missed it: 1.
+Cache hits: 3. Cache misses: 1.

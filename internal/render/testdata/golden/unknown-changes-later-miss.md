@@ -8,7 +8,7 @@
 
 **What to do:** Run the build again. If this keeps happening, check whether the cache storage deletes entries, by size or by age.
 
-Steps that used the cache: 3. Steps that missed it: 2.
+Cache hits: 3. Cache misses: 2.
 
 <details>
 <summary>Misses that do not follow from the first one: 1</summary>

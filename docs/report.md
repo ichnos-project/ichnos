@@ -105,6 +105,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 - A step that BuildKit reported nothing about is neither a hit nor a miss.
 - `COPY --link` is two steps, a copy and a link, with the same text and lines. One can hit when the other misses.
 - A line that only loads a source, such as `FROM`, is never in `misses` or counted in `hits`. A builder that is kept between builds can report such a line as cached, which does not show that any step used the cache.
+- `hits` counts the steps that used the cache, and the steps that BuildKit did not need because everything that reads them used it.
 - `changes` holds at most 20 changes for each miss, those that explain it first, and about 10,000 for the whole report, but at least one for each miss that has any. `omittedChanges` counts the rest, and is 0 when `changes` is complete.
 - Ichnos stops looking when a step has more than 1,000 inputs before it, or when the whole comparison reaches 10 million inputs or 10 million environment variables. `possible` then holds `not-examined`, and `omittedChanges` does not count what was not looked at. This is the only value that `possible` can hold when the cause is not `unknown`: the cause is still certain, and `changes` may be missing some.
 - `text` holds at most 500 bytes and `name` at most 200, and both hold less when a report has tens of thousands of misses. Each of `noCacheStages` holds at most 200. A shortened one ends in `…`.
@@ -155,7 +156,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | Value | Meaning |
 |---|---|
 | `instruction` | The line has other text. When only the directory that it copies from or the source path of a mount differs, that alone does not make the step miss, because BuildKit looks at the content there. |
-| `added`, `removed` | Only one of the builds ran the line. The Dockerfiles can still both have it: a build of another target leaves stages out. |
+| `added`, `removed` | Only one of the builds ran the line. The Dockerfiles can still both have it: a build of another target leaves stages out, and BuildKit runs a line that two stages share once, until something before it changes in one of them. |
 | `moved` | The line is in another place. |
 | `base-image` | A `FROM` line loads another image, which can happen when the line itself is the same. On a `COPY`, `ADD` or `RUN` line, an image that it copies from or mounts by name is another one. |
 | `environment` | An environment variable was added, removed or given another value. |

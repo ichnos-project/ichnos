@@ -10,6 +10,6 @@
 
 **What it cost:** This step ran for 120ms.
 
-Steps that used the cache: 0. Steps that missed it: 1.
+Cache hits: 0. Cache misses: 1.
 
 Cache imports that failed: 2 of 2. Cache import time: 850ms.

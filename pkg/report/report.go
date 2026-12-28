@@ -124,7 +124,8 @@ const (
 // Platform is the comparison for one target platform.
 type Platform struct {
 	Platform string `json:"platform"`
-	// Hits is how many steps used the cache.
+	// Hits is how many steps used the cache, or were not needed because every
+	// step that reads them used it.
 	Hits int `json:"hits"`
 	// Misses are the steps that did not, in Dockerfile order. A step that
 	// loads a source, as a FROM line does, is never one.

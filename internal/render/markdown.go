@@ -162,7 +162,7 @@ func platform(p *report.Platform, cache *report.Cache) (first string, roots []ro
 		if p.Hits <= 0 {
 			b.WriteString("**No step reported a cache hit or miss.**\n\n")
 		} else {
-			fmt.Fprintf(&b, "**No step missed the cache.** Steps that used it: %d.\n\n", p.Hits)
+			fmt.Fprintf(&b, "**No step missed the cache.** Cache hits: %d.\n\n", p.Hits)
 		}
 		return b.String(), nil
 	}
@@ -183,7 +183,7 @@ func platform(p *report.Platform, cache *report.Cache) (first string, roots []ro
 	if cost := roots[0].cost(); cost != "" {
 		b.WriteString("**What it cost:** " + cost + "\n\n")
 	}
-	fmt.Fprintf(&b, "Steps that used the cache: %d. Steps that missed it: %d.\n\n", max(p.Hits, 0), len(p.Misses))
+	fmt.Fprintf(&b, "Cache hits: %d. Cache misses: %d.\n\n", max(p.Hits, 0), len(p.Misses))
 	return b.String(), roots
 }
 

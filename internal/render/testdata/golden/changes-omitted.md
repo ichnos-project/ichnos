@@ -17,4 +17,4 @@
 
 **What to do:** If the value changes on every build, as a build number or a date does, set the variable as late in the Dockerfile as you can.
 
-Steps that used the cache: 3. Steps that missed it: 1.
+Cache hits: 3. Cache misses: 1.

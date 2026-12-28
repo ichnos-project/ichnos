@@ -31,7 +31,7 @@ scenarios=(
   changed-build-arg rotating-build-arg min-mode-needed overwritten-cache identical-lines changed-next-to-added
   two-platforms subdirectory-context wildcard-copy two-cache-imports copy-link remote-add named-context
   no-cache-filter registry-cache failed-cache-import one-failed-cache-import git-context-dockerignore
-  bind-mount cache-mount-from
+  bind-mount cache-mount-from rerun-stage scratch-image
 )
 
 known() {
@@ -500,6 +500,18 @@ fixture_lines "$work/min-mode-needed/base" one "${min_mode_lines[@]}" 'COPY --fr
 fixture_lines "$work/min-mode-needed/pr" one "${min_mode_lines[@]}" 'COPY --from=builder /src/size.txt /renamed.txt'
 record min-mode-needed base --cache-to type=local,dest=../cache,mode=min
 record min-mode-needed pr "${import_cache[@]}"
+
+rerun_lines=("${min_mode_lines[@]:0:5}" 'COPY --from=builder /src/size.txt /size.txt')
+fixture_lines "$work/rerun-stage/base" one "${rerun_lines[@]}"
+fixture_lines "$work/rerun-stage/pr" one "${rerun_lines[@]}" 'COPY --from=builder /src/size.txt /renamed.txt'
+record rerun-stage base --cache-to type=local,dest=../cache,mode=min
+record rerun-stage pr "${import_cache[@]}"
+
+same_dockerfile scratch-image one one \
+  'FROM scratch' \
+  'WORKDIR /src' \
+  'COPY app.txt .'
+record_pair scratch-image yes
 
 fixture "$work/overwritten-cache/base" "$alpine_3_22" -c one '' ''
 fixture "$work/overwritten-cache/other" "$alpine_3_22" -c other '' ''

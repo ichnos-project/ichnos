@@ -338,17 +338,20 @@ type Context struct {
 // Vertex is what BuildKit reported about one vertex of a build.
 type Vertex struct {
 	Kind VertexKind `json:"kind"`
-	// Cached is true when the vertex used the cache. It is false for a
-	// vertex that reported a cache hit and then an error, because BuildKit
-	// could not load the cached result and ran the vertex again.
+	// Cached is true when the vertex used the cache, or was not needed because
+	// everything that reads it did. It is false for a vertex that BuildKit
+	// ran after it reported a hit: it could not read the cached result, or it
+	// first took the vertex as not needed.
 	Cached bool `json:"cached,omitzero"`
-	// LostHit is true when the vertex reported a cache hit and then an
-	// error.
+	// LostHit is true when BuildKit had a cached result for the vertex and
+	// could not read it, so that it ran the vertex. It is false when BuildKit
+	// then loaded another cached result.
 	LostHit bool `json:"lostHit,omitzero"`
 	// Errored is true when any report about the vertex had an error.
 	Errored bool `json:"errored,omitzero"`
-	// Started and Completed are the earliest start and the latest
-	// completion that BuildKit reported, or zero when it reported none.
+	// Started and Completed are when BuildKit ran the vertex, with the download
+	// of a source. For a vertex that it did not run, they are the earliest start and the latest
+	// completion that it reported. They are zero when it reported none.
 	Started   time.Time `json:"started,omitzero"`
 	Completed time.Time `json:"completed,omitzero"`
 }
