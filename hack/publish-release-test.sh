@@ -61,9 +61,7 @@ chmod +x "$work/bin/"*
 
 failures=0
 
-# check CASE EDITS READS ERROR runs the script and compares how often it asked
-# GitHub to publish, how often it read the published release, and its error,
-# where an empty ERROR means that it must succeed.
+# check CASE EDITS READS ERROR expects the script to succeed when ERROR is empty.
 check() {
   local status=0 want=0 edits reads error
   [[ -z $4 ]] || want=1

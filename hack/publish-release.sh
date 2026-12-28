@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Publishes the draft release of a tag, after it checks that the draft holds
-# exactly the files in dist, and checks the published release again.
-#
 # Usage: TAG_OBJECT=OBJECT hack/publish-release.sh
 #
 # TAG_OBJECT is the tag object that was verified. The release workflow runs this
@@ -25,7 +22,8 @@ sort <<< "$draft" | diff "$built" - || fail "The draft's assets are not the ones
   fail "The tag moved after it was verified."
 
 by_hand="Do not delete the release or run this again before you check it as RELEASES.md says."
-# gh ignores --verify-tag without --tag.
+# gh ignores --verify-tag without --tag:
+# https://github.com/cli/cli/blob/v2.103.3/pkg/cmd/release/edit/edit.go#L115
 gh release edit "$GITHUB_REF_NAME" --tag "$GITHUB_REF_NAME" --draft=false --verify-tag ||
   fail "GitHub did not confirm that it published the release. $by_hand"
 
