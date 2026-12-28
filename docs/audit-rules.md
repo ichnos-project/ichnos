@@ -1,7 +1,7 @@
 # Cache Setup Audit Rules
 
 > [!IMPORTANT]
-> Ichnos is not released yet. These rules are planned, and the list will grow.
+> These rules are planned for v0.3, and the list will grow.
 
 Each audit rule has a permanent ID, a documentation page and a suggested fix. A rule fires only on evidence from the build record, the CI configuration, the Dockerfile or the CI provider's API. Rule IDs are never reused, and a renamed rule keeps its old ID as an alias.
 

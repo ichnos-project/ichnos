@@ -16,7 +16,7 @@
 Ichnos is a command-line tool that explains why a container build missed its cache. It compares a pull request's BuildKit build with a build of its base branch, finds the first step that missed the cache, and names what changed when the build records show it: the instruction, an environment variable or the base image. It also reports how long the steps that missed ran. Naming the changed files, checking the cache setup and a CI integration are planned.
 
 > [!IMPORTANT]
-> Ichnos is in early development, and nothing is released yet. See the [roadmap](ROADMAP.md).
+> Ichnos is in early development. Until v1.0, a minor release can change its flags and formats. See the [roadmap](ROADMAP.md).
 
 ## Why Ichnos?
 
@@ -28,33 +28,26 @@ Ichnos is a command-line tool that explains why a container build missed its cac
 
 ## Getting Started
 
-Ichnos is not released yet. To try it, build it from a clone of this repository with the Go version in [`go.mod`](go.mod) or a later one:
-
-```console
-$ make build
-```
+Download the archive for your system from the [releases page](https://github.com/ichnos-project/ichnos/releases), [verify it](RELEASES.md#verifying-a-release) and unpack it. Or run `make build` in a clone of this repository, with the Go version in [`go.mod`](go.mod) or a later one, which writes `bin/ichnos`.
 
 Then give it the build records of two builds, one of the base branch and one of the pull request:
 
 ```console
-$ bin/ichnos compare main.dockerbuild pr.dockerbuild
+$ ichnos compare main.dockerbuild pr.dockerbuild
 ```
 
-On GitHub.com, `docker/build-push-action` uploads such a record with each build by default, and `docker buildx history export -o pr.dockerbuild` writes the one of your last local build. The report explains the first step that missed the cache, and says how many later ones missed because of it. With `-f json`, it lists every miss. When the two records do not show the cause, it says so and lists what is left to check.
+On GitHub.com, `docker/build-push-action` uploads such a record with each build by default: see [how to download it](docs/github-actions.md#compare-two-builds-by-hand). For a local build, `docker buildx history export -o pr.dockerbuild` writes the record of the last one. The report explains the first step that missed the cache, and says how many later ones missed because of it. With `-f json`, it lists every miss. When the two records do not show the cause, it says so and lists what is left to check.
 
 The builds must run on BuildKit v0.28.0 or later: older versions record their steps in a format that Ichnos does not read. `docker buildx inspect` shows the version of your builder. Docker's built-in builder can be older, and `docker buildx create --use` starts a current one.
 
 - [What a report holds](docs/report.md)
 - [What a snapshot holds](docs/snapshot.md)
-
-The planned setup in CI is described in:
-
-- [Using Ichnos with GitHub Actions](docs/github-actions.md)
-- [Cache setup audit rules](docs/audit-rules.md)
+- [Using Ichnos with GitHub Actions](docs/github-actions.md), by hand now and in a workflow later
+- [Cache setup audit rules](docs/audit-rules.md), which are planned
 
 ## How It Works
 
-Ichnos reads the build record BuildKit keeps for every build and removes secrets from it. It matches each step with the same step in the base branch's build, by its Dockerfile instruction, and finds the first step that missed the cache. It reports the result as Markdown or JSON. A cache miss never makes it fail. Later releases will also check the cache setup against rules that fire only on evidence, and report as a pull request comment, SARIF or OpenTelemetry data.
+Ichnos reads the build record BuildKit keeps for every build and removes the credentials it [recognizes](docs/snapshot.md#what-redaction-removes). It matches each step with the same step in the base branch's build, by its Dockerfile instruction, and finds the first step that missed the cache. It reports the result as Markdown or JSON. A cache miss never makes it fail. Later releases will also check the cache setup against rules that fire only on evidence, and report as a pull request comment, SARIF or OpenTelemetry data.
 
 An example of the planned pull request comment:
 
