@@ -43,5 +43,21 @@ for title in "${invalid[@]}"; do
   fi
 done
 
+long="build(deps): bump github.com/spf13/pflag from 1.0.9 to 1.1.0 in the go-modules group across 1 directory"
+if ! "$hack/check-pr-title.sh" "$long" 'dependabot[bot]' 2>/dev/null; then
+  echo "rejected from Dependabot, but must be accepted: \"$long\""
+  failures=$((failures + 1))
+fi
+if "$hack/check-pr-title.sh" "Bump pflag" 'dependabot[bot]' 2>/dev/null; then
+  echo "accepted from Dependabot, but must be rejected: \"Bump pflag\""
+  failures=$((failures + 1))
+fi
+for author in "" dependabot d someone; do
+  if "$hack/check-pr-title.sh" "$long" "$author" 2>/dev/null; then
+    echo "accepted from \"$author\", but must be rejected: \"$long\""
+    failures=$((failures + 1))
+  fi
+done
+
 [[ $failures -eq 0 ]] || exit 1
 echo "check-pr-title: all cases pass"
