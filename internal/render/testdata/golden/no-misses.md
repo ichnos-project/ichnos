@@ -2,4 +2,4 @@
 
 ### Platform `linux/amd64`
 
-**No step missed the cache.** Steps that used it: 9.
+**No step missed the cache.** Cache hits: 9.

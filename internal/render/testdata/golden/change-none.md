@@ -6,4 +6,4 @@
 
 **Why:** An input of this step changed, and the report does not say which.
 
-Steps that used the cache: 3. Steps that missed it: 1.
+Cache hits: 3. Cache misses: 1.
