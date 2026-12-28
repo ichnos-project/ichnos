@@ -22,7 +22,7 @@ func TestReportJSON(t *testing.T) {
 		SchemaVersion: SchemaVersion,
 		Status:        StatusCompared, BaseProvenance: snapshot.ProvenanceRead, PRProvenance: snapshot.ProvenanceMissing,
 		Cache: Cache{
-			State: CacheUsed, Imports: []snapshot.CacheType{snapshot.CacheGHA}, FailedImports: 1,
+			State: CacheUsed, Imports: []CacheImport{{Type: snapshot.CacheGHA}}, FailedImports: 1,
 			NoCache: true, NoCacheStages: []string{"builder"}, ImportMillis: 5, ExportMillis: 6,
 		},
 		Platforms: []Platform{{
@@ -36,17 +36,17 @@ func TestReportJSON(t *testing.T) {
 				{Step: run, Cause: CauseUnknown, Follows: -1, Changes: []Change{}, Possible: []Possible{PossibleSourceContent}},
 			},
 		}},
-		NotCompared: []string{"linux/arm64"},
+		NotCompared: []NotCompared{{Platform: "linux/arm64", Reason: ReasonOnlyInBase}},
 	}
 	const (
 		fromJSON = `{"text":"FROM alpine","lines":{"start":1,"end":1}}`
 		runJSON  = `{"text":"RUN make","lines":{"start":2,"end":3}}`
 		want     = `{"schemaVersion":1,"status":"compared","baseProvenance":"read","prProvenance":"missing",` +
-			`"cache":{"state":"used","imports":["gha"],"failedImports":1,"noCache":true,"noCacheStages":["builder"],"importMillis":5,"exportMillis":6},` +
+			`"cache":{"state":"used","imports":[{"type":"gha"}],"failedImports":1,"noCache":true,"noCacheStages":["builder"],"importMillis":5,"exportMillis":6},` +
 			`"platforms":[{"platform":"linux/amd64","hits":2,"misses":[` +
 			`{"step":` + runJSON + `,"cause":"input-changed","follows":-1,"changes":[{"kind":"base-image","step":` + fromJSON + `},{"kind":"environment","name":"MODE","step":` + runJSON + `}],"omittedChanges":3,"possible":[],"millis":7},` +
 			`{"step":` + runJSON + `,"cause":"unknown","follows":-1,"changes":[],"omittedChanges":0,"possible":["source-content"],"millis":0}]}],` +
-			`"notCompared":["linux/arm64"]}`
+			`"notCompared":[{"platform":"linux/arm64","reason":"only-in-base"}]}`
 	)
 	got, err := json.Marshal(r)
 	if err != nil {
@@ -60,6 +60,7 @@ func TestReportJSON(t *testing.T) {
 func TestEnumValues(t *testing.T) {
 	want := map[string][]string{
 		"Status":     {"compared", "base-no-steps", "pr-no-steps", "fingerprint-versions-differ", "no-common-platform"},
+		"Reason":     {"only-in-base", "only-in-pr", "name-withheld"},
 		"CacheState": {"used", "no-import", "all-imports-failed", "not-used"},
 		"Cause": {
 			"input-changed", "earlier-miss", "no-cache", "evicted", "no-cache-import", "cache-import-failed",

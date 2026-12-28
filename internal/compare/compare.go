@@ -12,8 +12,8 @@ type Result struct {
 	Status report.Status
 	// Platforms are the platforms that both builds have, sorted by platform.
 	Platforms []Platform
-	// NotCompared are the platforms that only one of the builds has, sorted.
-	NotCompared []string
+	// NotCompared is what report.Report.NotCompared holds.
+	NotCompared []report.NotCompared
 }
 
 // Platform is what differs for one target platform.

@@ -18,6 +18,8 @@ The CLI, the configuration file, the snapshot and report formats and the audit r
 
 ### Deprecation Policy
 
+The first two rules start with v1.0. Until then, a minor release may remove a field or a flag without deprecating it first. The rule about audit rule IDs always applies.
+
 * A deprecated configuration or report field produces a warning, and is removed no earlier than two minor releases or six months later, whichever is later.
 * A deprecated CLI flag remains for at least two minor releases.
 * Audit rule IDs are never reused, and a renamed rule keeps its old ID as an alias.

@@ -116,7 +116,7 @@ func TestReportLab(t *testing.T) {
 				t.Error(p)
 			}
 			if r.Status != report.StatusCompared || len(r.NotCompared) > 0 {
-				t.Errorf("status = %q, not compared = %q", r.Status, r.NotCompared)
+				t.Errorf("status = %q, not compared = %v", r.Status, r.NotCompared)
 			}
 			got := []string{}
 			hits := 0

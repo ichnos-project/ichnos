@@ -48,48 +48,54 @@ func BuildsWithin(base, pr *snapshot.Snapshot, lim Limits) *Result {
 // pairPlatforms says whether two builds can be compared, and pairs their
 // platforms, without their Steps.
 func pairPlatforms(base, pr *snapshot.Snapshot) *Result {
-	r := &Result{Status: report.StatusCompared, Platforms: []Platform{}, NotCompared: []string{}}
-	inBase, inPR := withSteps(base), withSteps(pr)
+	r := &Result{Status: report.StatusCompared, Platforms: []Platform{}, NotCompared: []report.NotCompared{}}
+	inBase, baseWithheld := withSteps(base)
+	inPR, prWithheld := withSteps(pr)
 	switch {
-	case len(inBase) == 0:
+	case len(inBase)+len(baseWithheld) == 0:
 		r.Status = report.StatusBaseNoSteps
 		return r
-	case len(inPR) == 0:
+	case len(inPR)+len(prWithheld) == 0:
 		r.Status = report.StatusPRNoSteps
 		return r
 	case base.FingerprintVersion != pr.FingerprintVersion:
 		r.Status = report.StatusFingerprintVersions
 		return r
 	}
-	for len(inBase) > 0 || len(inPR) > 0 {
-		var order int
-		switch {
-		case len(inBase) == 0:
-			order = 1
-		case len(inPR) == 0:
-			order = -1
-		default:
-			order = cmp.Compare(base.Platforms[inBase[0]].Platform, pr.Platforms[inPR[0]].Platform)
+	// A platform without a partner can be one whose name the other build
+	// withheld, because each build redacts with the credentials that it knows.
+	onlyInBase, onlyInPR := report.ReasonOnlyInBase, report.ReasonOnlyInPR
+	if len(prWithheld) > 0 {
+		onlyInBase = report.ReasonNameWithheld
+	}
+	if len(baseWithheld) > 0 {
+		onlyInPR = report.ReasonNameWithheld
+	}
+	skip := func(s *snapshot.Snapshot, reason report.Reason, platforms ...int) {
+		for _, i := range platforms {
+			r.NotCompared = append(r.NotCompared, report.NotCompared{Platform: s.Platforms[i].Platform, Reason: reason})
 		}
-		switch {
+	}
+	skip(base, report.ReasonNameWithheld, baseWithheld...)
+	skip(pr, report.ReasonNameWithheld, prWithheld...)
+	for len(inBase) > 0 && len(inPR) > 0 {
+		switch order := cmp.Compare(base.Platforms[inBase[0]].Platform, pr.Platforms[inPR[0]].Platform); {
 		case order < 0:
-			r.NotCompared = append(r.NotCompared, base.Platforms[inBase[0]].Platform)
+			skip(base, onlyInBase, inBase[0])
 			inBase = inBase[1:]
 		case order > 0:
-			r.NotCompared = append(r.NotCompared, pr.Platforms[inPR[0]].Platform)
+			skip(pr, onlyInPR, inPR[0])
 			inPR = inPR[1:]
 		default:
-			b, p := &base.Platforms[inBase[0]], &pr.Platforms[inPR[0]]
-			// Two names that redaction changed can be equal when the
-			// platforms are not.
-			if b.Withheld || p.Withheld {
-				r.NotCompared = append(r.NotCompared, p.Platform)
-			} else {
-				r.Platforms = append(r.Platforms, Platform{Base: inBase[0], PR: inPR[0]})
-			}
+			r.Platforms = append(r.Platforms, Platform{Base: inBase[0], PR: inPR[0]})
 			inBase, inPR = inBase[1:], inPR[1:]
 		}
 	}
+	skip(base, onlyInBase, inBase...)
+	skip(pr, onlyInPR, inPR...)
+	slices.SortFunc(r.NotCompared, func(x, y report.NotCompared) int {
+		return cmp.Or(cmp.Compare(x.Platform, y.Platform), cmp.Compare(x.Reason, y.Reason))
+	})
 	r.NotCompared = slices.Compact(r.NotCompared)
 	if len(r.Platforms) == 0 {
 		r.Status = report.StatusNoCommonPlatform
@@ -97,13 +103,18 @@ func pairPlatforms(base, pr *snapshot.Snapshot) *Result {
 	return r
 }
 
-// withSteps returns the indexes of the platforms that have steps.
-func withSteps(s *snapshot.Snapshot) []int {
-	var out []int
+// withSteps returns the indexes of the platforms that have steps: those with
+// the name that the build record gives, which no two share, and those whose
+// name redaction changed.
+func withSteps(s *snapshot.Snapshot) (named, withheld []int) {
 	for i := range s.Platforms {
-		if len(s.Platforms[i].Steps) > 0 {
-			out = append(out, i)
+		switch p := &s.Platforms[i]; {
+		case len(p.Steps) == 0:
+		case p.Withheld:
+			withheld = append(withheld, i)
+		default:
+			named = append(named, i)
 		}
 	}
-	return out
+	return named, withheld
 }

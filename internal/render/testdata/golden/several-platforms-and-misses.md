@@ -24,6 +24,6 @@ Steps that used the cache: 2. Steps that missed it: 5.
 
 **No step missed the cache.** Steps that used it: 7.
 
-Platforms not compared, because only one of the builds has them: `linux/s390x`.
+Platforms not compared, because only the base build has steps for them: `linux/s390x`.
 
 Cache imports that failed: 1 of 2. Cache import time: 2.3s. Cache export time: 1m 1s.

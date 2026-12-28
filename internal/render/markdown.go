@@ -75,6 +75,9 @@ func notComparedReason(r *report.Report) string {
 	case report.StatusFingerprintVersions:
 		return "Different versions of Ichnos read the two builds, so every step would look changed. Read both build records with the same version.\n"
 	case report.StatusCompared, report.StatusNoCommonPlatform:
+		if slices.ContainsFunc(r.NotCompared, func(p report.NotCompared) bool { return p.Reason == report.ReasonNameWithheld }) {
+			return "Ichnos could not match the target platforms of the builds, because redaction changed a platform name. Check whether a credential of either build has a value that is part of a platform name, such as `amd64`.\n"
+		}
 		return "The builds have no target platform in common. Compare two builds for the same platform.\n"
 	}
 	return "This version of Ichnos does not know the reason that the report gives.\n"
@@ -96,9 +99,7 @@ func provenanceReason(build string, state snapshot.ProvenanceState) string {
 
 func footer(r *report.Report) string {
 	var b strings.Builder
-	if len(r.NotCompared) > 0 {
-		b.WriteString("Platforms not compared, because only one of the builds has them: " + codeSpans(r.NotCompared) + ".\n\n")
-	}
+	b.WriteString(platformsNotCompared(r.NotCompared))
 	var cache []string
 	if r.Cache.NoCache {
 		cache = append(cache, "The pull request's build ran with `--no-cache`.")
@@ -117,6 +118,37 @@ func footer(r *report.Report) string {
 	}
 	if len(cache) > 0 {
 		b.WriteString(strings.Join(cache, " ") + "\n")
+	}
+	return b.String()
+}
+
+func platformsNotCompared(platforms []report.NotCompared) string {
+	var base, pr, withheld, others []string
+	for _, p := range platforms {
+		switch p.Reason {
+		case report.ReasonOnlyInBase:
+			base = append(base, p.Platform)
+		case report.ReasonOnlyInPR:
+			pr = append(pr, p.Platform)
+		case report.ReasonNameWithheld:
+			withheld = append(withheld, p.Platform)
+		default:
+			others = append(others, p.Platform)
+		}
+	}
+	var b strings.Builder
+	for _, group := range [...]struct {
+		because string
+		names   []string
+	}{
+		{"because only the base build has steps for them", base},
+		{"because only the pull request's build has steps for them", pr},
+		{"because redaction changed a platform name, so Ichnos could not match them", withheld},
+		{"for a reason that this version of Ichnos does not know", others},
+	} {
+		if len(group.names) > 0 {
+			b.WriteString("Platforms not compared, " + group.because + ": " + codeSpans(group.names) + ".\n\n")
+		}
 	}
 	return b.String()
 }
