@@ -2501,6 +2501,7 @@ func FuzzRedactText(f *testing.F) {
 	f.Add("date -u +%H:%M $(id -u):$(id -g) gpg --recv-keys ", "OAUTH", "x", "")
 	f.Add("", "TOKEN", "curl", "")
 	f.Add("", "TOKEN", "--user", "")
+	f.Add("", "password", " => ", "")
 	f.Fuzz(func(t *testing.T, prefix, name, value, suffix string) {
 		text := prefix + name + "=" + value + suffix
 		var withheld bool
@@ -2561,13 +2562,16 @@ func checkQuotedOption(t *testing.T, name, value string) {
 // two strings, in quotes that can be escaped, whatever separates them.
 func checkQuotedLabel(t *testing.T, name, value string) {
 	t.Helper()
-	if !isCredentialName(name) || !validName(name) || len(value) < 4 || strings.ContainsAny(value, "\r\n\"'\\*") || strings.Contains(name, value) {
+	if !isCredentialName(name) || !validName(name) || len(value) < 4 || strings.ContainsAny(value, "\r\n\"'\\*") {
 		return
 	}
 	for _, quote := range []string{`"`, `'`, `\"`, `\'`, `\\\"`} {
 		for _, format := range []string{"{%[1]s%[2]s%[1]s", "x[%[1]s%[2]s%[1]s]"} {
 			for _, separator := range []string{":", ": ", "=", " = ", "=>", " => "} {
 				text := fmt.Sprintf(format, quote, name) + separator + quote + value + quote + " x"
+				if strings.Count(text, value) != 1 {
+					continue
+				}
 				var withheld bool
 				if got := (scrubber{}).text(text, &withheld); strings.Contains(got, value) || !withheld {
 					t.Errorf("text(%q) = %q, %v, want no %q and true", text, got, withheld, value)
