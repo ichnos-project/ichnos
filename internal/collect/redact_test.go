@@ -832,6 +832,7 @@ func TestIsCredentialName(t *testing.T) {
 		"DB_PASSWORDS", "session_cookies", "githubTokens",
 		"SECRETKEY", "ACCESSKEY", "PRIVATEKEY", "SSHKEY", "AUTHKEY", "MASTERKEY", "SIGNINGKEY", "ENCRYPTIONKEY", "DBPASS", "awsSecretkey", "PGPASS", "PASSCODE", "GPG_KEY",
 		"GPGPASSPHRASE", "DBPASSWD", "MYSQLPWD", "sigs", "auths", "PATS", "JWTS", "creds", "keys",
+		"DB_PW", "pw", "NPM_CONFIG_OTP", "OTP_CODE", "GITHUB_OAUTH", "OAUTH2_PROXY", "SSHPASS", "KEYPASS", "STOREPASS", "PRIVKEY", "MYSTOREPASS",
 	} {
 		if !isCredentialName(name) {
 			t.Errorf("isCredentialName(%q) = false, want true", name)
@@ -843,6 +844,7 @@ func TestIsCredentialName(t *testing.T) {
 		"PATCH", "CREDIT", "BYPASS", "COMPASS", "passthrough", "PASSED", "keystore", "s", "S",
 		"secretOpt", "git.authheadersecret", "git.authtokensecret", "http.authheadersecret",
 		"git.sig.pubkey", "http.sig.pubkey", "http.sig.signature",
+		"PWNED", "HOTPLUG", "LAPTOP", "OAUTHLIB", "OTP_VERSION",
 	} {
 		if isCredentialName(name) {
 			t.Errorf("isCredentialName(%q) = true, want false", name)
@@ -866,6 +868,7 @@ func TestPublicKeyIDs(t *testing.T) {
 		{"GPG_KEY=" + id + "A", false},
 		{"GPG_KEY=" + id[1:] + "G", false},
 		{"GPG_KEYS=" + id + " abcd", false},
+		{"GPG_KEYS=" + id + " ABCD " + other, false},
 		{"GPG_KEYS=" + id + "," + other, false},
 		{"API_KEY=" + id, false},
 		{"MY_GPG_KEY=" + id, false},
@@ -1082,6 +1085,27 @@ func TestRedactTimeIsLinear(t *testing.T) {
 		{"users before a password in quotes", func(n int) string { return strings.Repeat(`-u"\ `, n/10) + ":" + strings.Repeat("p", n/2) + `"` }},
 		{"values joined to quoted options", func(n int) string { return strings.Repeat(`"-u"x\:\ `, n/9) }},
 		{"listed options in continued strings", func(n int) string { return strings.Repeat("'-u',\\\n\"x", n/9) }},
+		{"labels in escaped quotes", func(n int) string { return strings.Repeat(`\"key\":\"`, n/10) }},
+		{"labels in escaped quotes that do not close", func(n int) string { return strings.Repeat(`\"key\":\\\"`, n/12) }},
+		{"labels with long runs of backslashes", func(n int) string { return strings.Repeat(strings.Repeat(`\`, 1000)+`"key":`, n/1006) }},
+		{"labels inside one another's lines", func(n int) string { return strings.Repeat("key: ", n/5) }},
+		{"wrapped labels inside one another's lines", func(n int) string { return strings.Repeat("[key]: ", n/7) }},
+		{"wrapped labels inside one another's words", func(n int) string { return strings.Repeat(`[key]=\"\"`, n/10) }},
+		{"arrows", func(n int) string { return strings.Repeat(`key => `, n/7) }},
+		{"arrows with nothing between", func(n int) string { return strings.Repeat(`key=>'`, n/6) }},
+		{"names in brackets", func(n int) string { return strings.Repeat(`["key"]="`, n/9) }},
+		{"spaces before labels", func(n int) string { return strings.Repeat(strings.Repeat(" ", 1000)+"=", n/1001) }},
+		{"combined options", func(n int) string { return strings.Repeat(` -su '`, n/6) }},
+		{"options joined to users", func(n int) string { return strings.Repeat(` --user='`, n/9) }},
+		{"date formats", func(n int) string { return strings.Repeat(`date -u '+%H `, n/13) }},
+		{"public keys inside one another", func(n int) string { return strings.Repeat("GPG_KEY=", n/8) }},
+		{"public keys inside one another's quotes", func(n int) string { return strings.Repeat(`GPG_KEYS="`, n/10) }},
+		{"key IDs in quotes", func(n int) string { return strings.Repeat(` --recv-keys "$A`, n/16) }},
+		{"user and group IDs", func(n int) string { return strings.Repeat(`$(id -u):$(id -g)"'`, n/19) }},
+		{"quoted commands", func(n int) string { return strings.Repeat(`"$(id -u):$(id -g)" `, n/20) }},
+		{"options before a colon in other quotes", func(n int) string { return strings.Repeat(`'-u"`, n/4) }},
+		{"spaces before options", func(n int) string { return strings.Repeat(strings.Repeat(" ", 1000)+"-u", n/1002) }},
+		{"continued words", func(n int) string { return strings.Repeat("--key=`\n", n/8) }},
 		{"a user:password whose quote does not close", func(n int) string { return "curl -u\"" + strings.Repeat("a:", n/2) }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1099,6 +1123,11 @@ func TestWordReader(t *testing.T) {
 	texts := []string{""}
 	for i := 0; len(texts[i]) < 6; i++ {
 		for _, c := range []string{" ", "'", `"`, `\`, ":", "x"} {
+			texts = append(texts, texts[i]+c)
+		}
+	}
+	for i := 0; len(texts[i]) < 4; i++ {
+		for _, c := range []string{"\\\n", "\\\r\n", "`\n", "`\r\n", "`", "\r", `"`, ":", "x"} {
 			texts = append(texts, texts[i]+c)
 		}
 	}
@@ -1451,6 +1480,132 @@ func TestRedactText(t *testing.T) {
 		{"FROM alpine:3.22@sha256:" + hex64('a'), "FROM alpine:3.22@sha256:" + hex64('a'), false},
 		{"RUN echo $TOKEN", "RUN echo $TOKEN", false},
 		{"COPY --chown=app:app . .", "COPY --chown=app:app . .", false},
+		{`RUN curl -d "{\"password\":\"ab cd\"}" https://x`, `RUN curl -d "{\"password\":\"***\"}" https://x`, true},
+		{`RUN curl -d "{\"password\": \"ab cd\", \"user\": \"u\"}"`, `RUN curl -d "{\"password\": \"***\", \"user\": \"u\"}"`, true},
+		{`RUN curl -d "{\"password\":\"ab cd`, `RUN curl -d "{\"password\":\"***`, true},
+		{`RUN sh -c "curl -d \"{\\\"password\\\":\\\"ab cd\\\"}\" x"`, `RUN sh -c "curl -d \"{\\\"password\\\":\\\"***\\\"}\" x"`, true},
+		{`RUN x "{\"a\":\"{\\\"password\\\":\\\"a\\\\\\\"b\\\"}\"}"`, `RUN x "{\"a\":\"{\\\"password\\\":\\\"***\\\"}\"}"`, true},
+		{`RUN x "{\"password\":\"\"}"`, `RUN x "{\"password\":\"\"}"`, true},
+		{`RUN x "{\"password\": 1234}"`, `RUN x "{\"password\": ***`, true},
+		{`RUN node -e "f({password:\"ab cd\"})"`, `RUN node -e "f({password:***`, true},
+		{`RUN sh -c "API_TOKEN=\"ab cd\" make"`, `RUN sh -c "API_TOKEN=*** make"`, true},
+		{`RUN sh -c "API_TOKEN=\"ab cd\"ef make"`, `RUN sh -c "API_TOKEN=*** make"`, true},
+		{`RUN x "{\"user\":\"ab cd\"}"`, `RUN x "{\"user\":\"ab cd\"}"`, false},
+		{`RUN php -r "f(['password' => 'ab cd', 'user' => 'u']);"`, `RUN php -r "f(['password' => '***', 'user' => 'u']);"`, true},
+		{`RUN x "password" => "ab cd"`, `RUN x "password" => "***"`, true},
+		{`RUN x \"password\" => \"ab cd\"`, `RUN x \"password\" => \"***\"`, true},
+		{`:password => abcd`, `:password => ***`, true},
+		{`:password=> 'ab cd'`, `:password=*** '***'`, true},
+		{`'password'=>'ab cd'`, `'password'=>***`, true},
+		{`password=>'ab cd'`, `password=***`, true},
+		{"RUN php -r \"password => ab\ncd\"", "RUN php -r \"password =>***", true},
+		{"pw:password: ab cd\nx", "pw:*** ***\nx", true},
+		{`DB_PW="a API_TOKEN='b" cd'`, "DB_PW=***", true},
+		{`'user' => 'ab cd'`, `'user' => 'ab cd'`, false},
+		{`RUN python -c 'os.environ["API_TOKEN"] = "ab cd"'`, `RUN python -c 'os.environ["API_TOKEN"] = "***"'`, true},
+		{`os.environ['API_TOKEN']="ab cd"; f()`, `os.environ['API_TOKEN']=*** f()`, true},
+		{`sh -c "os.environ[\"API_TOKEN\"] = \"ab cd\""`, `sh -c "os.environ[\"API_TOKEN\"] = \"***\""`, true},
+		{"RUN curl -d user[password]=abcd https://x", "RUN curl -d user[password]=*** https://x", true},
+		{`ENV "API_TOKEN"="ab cd" C=d`, `ENV "API_TOKEN"=*** C=d`, true},
+		{`ENV 'API_TOKEN'="ab"cd C=d`, `ENV 'API_TOKEN'=*** C=d`, true},
+		{`"API_TOKEN"= "ab cd"`, `"API_TOKEN"= "***"`, true},
+		{`ENV "MODE"="x"`, `ENV "MODE"="x"`, false},
+		{`os.environ["MODE"] = "x"`, `os.environ["MODE"] = "x"`, false},
+		{"RUN tool --password `\n  abcd", "RUN tool --password `\n  ***", true},
+		{"RUN tool --password `\r\n  abcd", "RUN tool --password `\r\n  ***", true},
+		{"ENV API_TOKEN `\n  abcd", "ENV API_TOKEN `\n  ***", true},
+		{"ENV `\r\n API_TOKEN `\r\n  abcd", "ENV `\r\n API_TOKEN `\r\n  ***", true},
+		{"ENV API_TOKEN=ab`\ncd C=d", "ENV API_TOKEN=*** C=d", true},
+		{"ENV API_TOKEN=ab\\\r\ncd C=d", "ENV API_TOKEN=*** C=d", true},
+		{"RUN [\"mysql\", \"--password\", `\n  \"abcd\"]", "RUN [\"mysql\", \"--password\", `\n  \"***\"]", true},
+		{"RUN curl -fsSLu ci:abcd https://x", "RUN curl -fsSLu ci:*** https://x", true},
+		{`RUN curl -su "ci:ab cd" https://x`, `RUN curl -su "ci:***" https://x`, true},
+		{"RUN curl -4sU ci:abcd https://x", "RUN curl -4sU ci:*** https://x", true},
+		{`RUN ["curl", "-fsSLu", "ci:abcd", "https://x"]`, `RUN ["curl", "-fsSLu", "ci:***", "https://x"]`, true},
+		{`RUN sh -c "curl -su \"ci:abcd\" x"`, `RUN sh -c "curl -su \"ci:*** x"`, true},
+		{"RUN curl --user=ci:abcd https://x", "RUN curl --user=ci:*** https://x", true},
+		{`RUN curl --proxy-user="ci:ab cd" https://x`, `RUN curl --proxy-user="ci:***" https://x`, true},
+		{`RUN ["curl", "--user=ci:abcd"]`, `RUN ["curl", "--user=ci:***`, true},
+		{`CMD ["tool", "--user=ci", "a:b"]`, `CMD ["tool", "--user=ci", "a:b"]`, false},
+		{"RUN ./configure --user=nginx --group=nginx", "RUN ./configure --user=nginx --group=nginx", false},
+		{"RUN set -eu\nmake", "RUN set -eu\nmake", false},
+		{"RUN <<EOF\nset -eu\nurl=https://example.com/a.tgz\nEOF", "RUN <<EOF\nset -eu\nurl=https://example.com/a.tgz\nEOF", false},
+		{"RUN set -xu; PATH=/a:/b make", "RUN set -xu; PATH=/a:/b make", false},
+		{"RUN sh -ceu 'PATH=/a:/b make'", "RUN sh -ceu 'PATH=/a:/b make'", false},
+		{"RUN sort -nu\nPATH=/a:/b make", "RUN sort -nu\nPATH=/a:/b make", false},
+		{"RUN curl -fsSLu \\\n  ci:abcd https://x", "RUN curl -fsSLu \\\n  ci:*** https://x", true},
+		{"RUN x[pw]: y[password]=\\\"ab\ncd\\\"", "RUN x[pw]: ***", true},
+		{`RUN x[pw]=\"\"y[password]=\"ab cd\" z`, "RUN x[pw]=*** z", true},
+		{"RUN x --target x86_64-linux-gnu a:b", "RUN x --target x86_64-linux-gnu a:b", false},
+		{"RUN x -linux-gnu a:b", "RUN x -linux-gnu a:b", false},
+		{"RUN date -u +%H:%M", "RUN date -u +%H:%M", false},
+		{"RUN x $(date -u +%H:%M)abcd", "RUN x $(date -u +%H:***", true},
+		{`RUN date -u "+%Y-%m-%d %H:%M:%S" > /built`, `RUN date -u "+%Y-%m-%d %H:%M:%S" > /built`, false},
+		{"RUN date -u +'%Y-%m-%dT%H:%M:%SZ'", "RUN date -u +'%Y-%m-%dT%H:%M:%SZ'", false},
+		{`RUN echo "$(date -u +%H:%M)" > /built`, `RUN echo "$(date -u +%H:%M)" > /built`, false},
+		{"RUN T=`date -u +%H:%M` make", "RUN T=`date -u +%H:%M` make", false},
+		{"RUN update -u +a:abcd", "RUN update -u +a:***", true},
+		{"RUN update -u +%H:%M", "RUN update -u +%H:***", true},
+		{"RUN /opt/date -u +%H:%M", "RUN /opt/date -u +%H:***", true},
+		{"RUN curl -u +a:abcd https://x", "RUN curl -u +a:*** https://x", true},
+		{"RUN curl -u +%a:%b https://x", "RUN curl -u +%a:*** https://x", true},
+		{"RUN curl -o date -u +a:abcd https://x", "RUN curl -o date -u +a:*** https://x", true},
+		{"RUN curl -o date -u +%a:abcd https://x", "RUN curl -o date -u +%a:*** https://x", true},
+		{"RUN curl -o date -u ci:abcd https://x", "RUN curl -o date -u ci:*** https://x", true},
+		{"RUN curl -u $(date -u +%H:%M):abcd https://x", "RUN curl -u $(date -u +%H:*** https://x", true},
+		{"RUN chown $(id -u):$(id -g) /x", "RUN chown $(id -u):$(id -g) /x", false},
+		{`RUN chown "$(id -u):$(id -g)" /x`, `RUN chown "$(id -u):$(id -g)" /x`, false},
+		{"RUN apt-get update && date -u +%H:%M > /x", "RUN apt-get update && date -u +%H:%M > /x", false},
+		{"RUN make; date -u +%H:%M", "RUN make; date -u +%H:%M", false},
+		{"RUN curl -o date -u +%ci:%abcd https://x", "RUN curl -o date -u +%ci:*** https://x", true},
+		{"RUN curl -o date -u +%c:%d https://x", "RUN curl -o date -u +%c:*** https://x", true},
+		{`RUN curl -o date -u "+%ci:%ab cd" https://x`, `RUN curl -o date -u "+%ci:***" https://x`, true},
+		{`RUN curl -o date -u +%ci:%b" abcd" https://x`, "RUN curl -o date -u +%ci:*** https://x", true},
+		{`RUN curl -o date -u '+%ci:%b'" abcd" https://x`, `RUN curl -o date -u '+%ci:***'*** https://x`, true},
+		{`RUN echo $(date -u +%H:%M)" abcd"`, "RUN echo $(date -u +%H:***", true},
+		{"RUN echo $(date -u +%H:%M", "RUN echo $(date -u +%H:***", true},
+		{"RUN date -u +%H:%Mabcd", "RUN date -u +%H:***", true},
+		{"RUN curl -u $(id -u):$(id -g)abcd https://x", "RUN curl -u $(id -u):*** https://x", true},
+		{"RUN curl -u$(id -u):$(id -g)abcd https://x", "RUN curl -u$(id -u):*** https://x", true},
+		{"RUN curl -u $(id -u):$(id -g):abcd https://x", "RUN curl -u $(id -u):*** https://x", true},
+		{`RUN curl -u $(id -u):$(id -g)" abcd" https://x`, "RUN curl -u $(id -u):*** https://x", true},
+		{`RUN sh -c '--user="ci:abcd"'`, `RUN sh -c '--user="ci:***"***`, true},
+		{`RUN echo "$(date -u +%H:%M)" && chown "$(id -u):$(id -g)" /x`, `RUN echo "$(date -u +%H:%M)" && chown "$(id -u):$(id -g)" /x`, false},
+		{`RUN echo "a" "$(date -u +%H:%M)"`, `RUN echo "a" "$(date -u +%H:***`, true},
+		{`RUN X="$(curl -u "ci "$(date -u +%H:%M)" abcd" x)"`, `RUN X="$(curl -u "ci "$(date -u +%H:*** x)"`, true},
+		{"RUN X=\"`curl -u \"ci \"$(date -u +%H:%M)\" abcd\" x`\"", "RUN X=\"`curl -u \"ci \"$(date -u +%H:*** x`\"", true},
+		{`RUN X="${Y:-"ci "$(date -u +%H:%M)" abcd"}"`, `RUN X="${Y:-"ci "$(date -u +%H:***`, true},
+		{"RUN cat <<EOF\ndon't $(curl -u 'ci '$(date -u +%H:%M)' abcd' x)\nEOF", "RUN cat <<EOF\ndon't $(curl -u 'ci '$(date -u +%H:*** x)\nEOF", true},
+		{"RUN cat <<EOF\n5\" $(curl -u \"ci \"$(date -u +%H:%M)\" abcd\" x)\nEOF", "RUN cat <<EOF\n5\" $(curl -u \"ci \"$(date -u +%H:*** x)\nEOF", true},
+		{`RUN X="$(curl -u "ci "$(id -u):$(id -g)" abcd" x)"`, `RUN X="$(curl -u "ci "$(id -u):*** x)"`, true},
+		{`RUN curl -u ${Y:-"$(date -u +%H:%M)" abcd} x`, "RUN curl -u ${Y:***", true},
+		{`RUN cd ${DIR} && chown "$(id -u):$(id -g)" /x`, `RUN cd ${DIR} && chown "$(id -u):$(id -g)" /x`, false},
+		{`RUN echo \"$(id -u):$(id -g)" abcd"`, `RUN echo \"$(id -u):***`, true},
+		{`RUN curl -u ""$(date -u +%H:%M)" abcd" https://x`, `RUN curl -u ""$(date -u +%H:*** https://x`, true},
+		{"RUN curl -u \"\"`date -u +%H:%M`\" abcd\" https://x", "RUN curl -u \"\"`date -u +%H:*** https://x", true},
+		{`RUN curl -u "ci "$(date -u +%H:%M)" abcd" https://x`, `RUN curl -u "ci "$(date -u +%H:*** https://x`, true},
+		{`RUN curl -u ""$(id -u):$(id -g)" abcd" https://x`, `RUN curl -u ""$(id -u):*** https://x`, true},
+		{`RUN curl -u 'ci'$(id -u):$(id -g)' abcd' https://x`, `RUN curl -u 'ci'$(id -u):*** https://x`, true},
+		{`RUN echo "'" && curl -u ''$(id -u):$(id -g)' abcd' https://x`, `RUN echo "'" && curl -u ''$(id -u):*** https://x`, true},
+		{`RUN echo \" && curl -u ""$(id -u):$(id -g)" abcd" https://x`, `RUN echo \" && curl -u ""$(id -u):*** https://x`, true},
+		{"RUN # \"\ncurl -u \"\"$(id -u):$(id -g)\" abcd\" https://x", "RUN # \"\ncurl -u \"\"$(id -u):*** https://x", true},
+		{"RUN curl -u $(id -u):abcd https://x", "RUN curl -u $(id -u):*** https://x", true},
+		{"RUN gpg --recv-keys " + strings.Repeat("A1", 20) + " B2", "RUN gpg --recv-keys " + strings.Repeat("A1", 20) + " B2", false},
+		{"RUN gpg --recv-key " + strings.Repeat("A1", 20), "RUN gpg --recv-key " + strings.Repeat("A1", 20), false},
+		{"RUN gpg --recv-keys=0xABCD1234", "RUN gpg --recv-keys=0xABCD1234", false},
+		{"RUN apt-key adv --recv-keys ABCD1234", "RUN apt-key adv --recv-keys ABCD1234", false},
+		{"RUN apt-key adv --recv-keys abcdefgh", "RUN apt-key adv --recv-keys ***", true},
+		{`RUN ["gpg", "--recv-keys", "ABCD1234"]`, `RUN ["gpg", "--recv-keys", "ABCD1234"]`, false},
+		{`RUN gpg --recv-keys "$GPG_KEY"`, `RUN gpg --recv-keys "$GPG_KEY"`, false},
+		{"RUN gpg --recv-keys ${key}", "RUN gpg --recv-keys ${key}", false},
+		{"RUN gpg --recv-keys " + strings.Repeat("A1", 8), "RUN gpg --recv-keys " + strings.Repeat("A1", 8), false},
+		{"RUN gpg --recv-keys " + strings.Repeat("A1", 16), "RUN gpg --recv-keys " + strings.Repeat("A1", 16), false},
+		{"RUN gpg --recv-keys abcdefgh", "RUN gpg --recv-keys ***", true},
+		{"RUN gpg --recv-keys=ABCD123", "RUN gpg --recv-keys=***", true},
+		{"RUN gpg --recv-keys ${key:-abcd}", "RUN gpg --recv-keys ***", true},
+		{"RUN gpg --recv-keys $key-abcd", "RUN gpg --recv-keys ***", true},
+		{`RUN ["gpg", "--recv-keys", "abcdefgh"]`, `RUN ["gpg", "--recv-keys", "***"]`, true},
+		{"RUN tool --send-keys abcd", "RUN tool --send-keys ***", true},
 	}
 	for _, tt := range tests {
 		var withheld bool
@@ -1721,7 +1876,11 @@ func TestRedactUserWithheldWhole(t *testing.T) {
 		{`RUN curl -u "ci:ab https://x`, "RUN curl -u ***"},
 		{`RUN curl -u "c i:ab" https://x`, "RUN curl -u *** https://x"},
 		{`RUN curl -u" --password x:"`, "RUN curl -u***"},
+		{`RUN date -u "+%H:%M`, "RUN date -u ***"},
 		{`RUN curl -u ci\:ab https://x`, "RUN curl -u *** https://x"},
+		{`RUN curl -u ""$(date -u +%s)" ci:abcd" https://x`, `RUN curl -u ""$(date -u *** https://x`},
+		{"RUN curl -u ci`\n:abcd https://x", "RUN curl -u *** https://x"},
+		{"RUN X=`curl -u ci\\:ab`\nRUN a:b", "RUN X=`curl -u *** a:b"},
 	} {
 		var withheld bool
 		got := scrubber{}.text(tt.in, &withheld)
@@ -1749,6 +1908,22 @@ func TestRedactExecArgs(t *testing.T) {
 		{[]any{"curl", "-uci:abcd", "https://x.example/"}, []any{"curl", "-uci:***", "https://x.example/"}, true},
 		{[]any{"tool", "--password", "--verbose"}, []any{"tool", "--password", "--verbose"}, false},
 		{[]any{"tool", "--password", json.Number("1"), "abcd"}, []any{"tool", "--password", json.Number("1"), "abcd"}, false},
+		{[]any{"curl", "-fsSLu", "ci:ab cd", "https://x.example/"}, []any{"curl", "-fsSLu", "ci:***", "https://x.example/"}, true},
+		{[]any{"curl", "--user=ci:abcd"}, []any{"curl", "--user=ci:***"}, true},
+		{[]any{"curl", "-d", `{"password":"ab cd"}`}, []any{"curl", "-d", `{"password":"***"}`}, true},
+		{[]any{"sh", "-c", `curl -d "{\"password\":\"ab cd\"}" x`}, []any{"sh", "-c", `curl -d "{\"password\":\"***\"}" x`}, true},
+		{[]any{"sh", "-c", `curl -su "ci:ab cd" x`}, []any{"sh", "-c", `curl -su "ci:***" x`}, true},
+		{[]any{"php", "-r", `f(['password' => 'ab cd']);`}, []any{"php", "-r", `f(['password' => '***']);`}, true},
+		{[]any{"python", "-c", `os.environ["API_TOKEN"] = "ab cd"`}, []any{"python", "-c", `os.environ["API_TOKEN"] = "***"`}, true},
+		{[]any{"curl", "-d", "user[password]=abcd"}, []any{"curl", "-d", "user[password]=***"}, true},
+		{[]any{"pwsh", "-c", "tool --password `\n  abcd"}, []any{"pwsh", "-c", "tool --password `\n  ***"}, true},
+		{[]any{"sh", "-c", "date -u +%H:%M"}, []any{"sh", "-c", "date -u +%H:%M"}, false},
+		{[]any{"sh", "-ceu", "PATH=/a:/b make"}, []any{"sh", "-ceu", "PATH=/a:/b make"}, false},
+		{[]any{"sh", "-c", "update -u +a:abcd"}, []any{"sh", "-c", "update -u +a:***"}, true},
+		{[]any{"sh", "-c", "chown $(id -u):$(id -g) /x"}, []any{"sh", "-c", "chown $(id -u):$(id -g) /x"}, false},
+		{[]any{"gpg", "--recv-keys", "ABCD1234"}, []any{"gpg", "--recv-keys", "ABCD1234"}, false},
+		{[]any{"gpg", "--recv-keys", "abcdefgh"}, []any{"gpg", "--recv-keys", "***"}, true},
+		{[]any{"curl", "-o", "date", "-u", "+%ci:%abcd"}, []any{"curl", "-o", "date", "-u", "+%ci:***"}, true},
 	}
 	for _, tt := range tests {
 		st := mustRedact(t, recordWith(t, nil, map[string]any{"Op": map[string]any{"exec": map[string]any{"meta": map[string]any{"args": tt.args}}}})).builds[0].steps[0]
@@ -2319,6 +2494,14 @@ func FuzzRedactText(f *testing.F) {
 	f.Add("-u: ", "Auth", "=", "0")
 	f.Add("RUN f(", "password", "hunter2", ")")
 	f.Add("", "GPG_KEY", strings.Repeat("A1", 20), "")
+	f.Add("RUN x \"{\\\"password\\\":\\\"", "KEYPASS", "a b", "\\\"}\"")
+	f.Add("curl -fsSLu ci:abcd --user=ci:abcd ", "DB_PW", "`\nx", "")
+	f.Add(" ", "Auth", ">", " ")
+	f.Add("'password' => 'a b', user[password]=x ", "OTP", ">", " x")
+	f.Add("date -u +%H:%M $(id -u):$(id -g) gpg --recv-keys ", "OAUTH", "x", "")
+	f.Add("", "TOKEN", "curl", "")
+	f.Add("", "TOKEN", "--user", "")
+	f.Add("", "password", " => ", "")
 	f.Fuzz(func(t *testing.T, prefix, name, value, suffix string) {
 		text := prefix + name + "=" + value + suffix
 		var withheld bool
@@ -2331,6 +2514,8 @@ func FuzzRedactText(f *testing.F) {
 		checkLabeledValue(t, prefix, name, value, suffix)
 		checkProxyPassword(t, value)
 		checkQuotedOption(t, name, value)
+		checkQuotedLabel(t, name, value)
+		checkUserPassword(t, value)
 		checkURLToken(t, value)
 		checkKnownValue(t, prefix, value, suffix)
 		if !isCredential(name, value) || value == "" || !validName(name) {
@@ -2373,6 +2558,46 @@ func checkQuotedOption(t *testing.T, name, value string) {
 	}
 }
 
+// checkQuotedLabel checks every way to write a credential's name and value as
+// two strings, in quotes that can be escaped, whatever separates them.
+func checkQuotedLabel(t *testing.T, name, value string) {
+	t.Helper()
+	if !isCredentialName(name) || !validName(name) || len(value) < 4 || strings.ContainsAny(value, "\r\n\"'\\*") {
+		return
+	}
+	for _, quote := range []string{`"`, `'`, `\"`, `\'`, `\\\"`} {
+		for _, format := range []string{"{%[1]s%[2]s%[1]s", "x[%[1]s%[2]s%[1]s]"} {
+			for _, separator := range []string{":", ": ", "=", " = ", "=>", " => "} {
+				text := fmt.Sprintf(format, quote, name) + separator + quote + value + quote + " x"
+				if strings.Count(text, value) != 1 {
+					continue
+				}
+				var withheld bool
+				if got := (scrubber{}).text(text, &withheld); strings.Contains(got, value) || !withheld {
+					t.Errorf("text(%q) = %q, %v, want no %q and true", text, got, withheld, value)
+				}
+			}
+		}
+	}
+}
+
+func checkUserPassword(t *testing.T, password string) {
+	t.Helper()
+	if len(password) < 4 || strings.ContainsAny(password, " \t\r\n\"'\\*") {
+		return
+	}
+	for _, option := range []string{"-u ", "-u", "-fsSLu ", "-4U ", "--user ", "--user=", "--proxy-user="} {
+		text := "curl " + option + urlUser + ":" + password + " x"
+		if strings.Count(text, password) != 1 {
+			continue
+		}
+		var withheld bool
+		if got := (scrubber{}).text(text, &withheld); strings.Contains(got, password) || !withheld {
+			t.Errorf("text(%q) = %q, %v, want no %q and true", text, got, withheld, password)
+		}
+	}
+}
+
 func FuzzRedactOp(f *testing.F) {
 	for _, path := range fixturePaths(f) {
 		for _, b := range mustCollect(f, path).builds {
@@ -2390,6 +2615,7 @@ func FuzzRedactOp(f *testing.F) {
 	f.Add([]byte(`{"u":"https://h/?000=1="}`), "00=1")
 	f.Add([]byte(`{"":"://0://0://@"}`), "0")
 	f.Add([]byte(`{"Op":{"source":{"identifier":"local://context","attrs":{"local.excludepatterns":"[\"abcd\\u0026efgh\"]"}}}}`), "abcd&efgh")
+	f.Add([]byte(`{"args":["curl","-su","ci:a b","--user=ci:x","{\"password\":\"a b\"}","x[\"password\"] = 'a b'"]}`), "a b\"")
 	f.Fuzz(func(t *testing.T, raw []byte, known string) {
 		if !jsontext.Value(raw).IsValid(jsontext.AllowDuplicateNames(true)) {
 			return

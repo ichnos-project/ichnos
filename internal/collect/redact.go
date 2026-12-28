@@ -10,6 +10,7 @@ import (
 	"iter"
 	"maps"
 	"math/bits"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -772,7 +773,7 @@ func (s scrubber) arg(option, x string, withheld *bool) string {
 	whole, afterColon := credentialOption(option)
 	switch {
 	case x == "" || x[0] == '-':
-	case whole:
+	case whole && isCredential(option, x):
 		*withheld = true
 		return withheldValue
 	case afterColon:
@@ -978,6 +979,7 @@ const (
 func (r ruleSet) mark(x string, m *mask) bool {
 	hit := markAssignments(x, m)
 	hit = markLabels(x, m) || hit
+	hit = markQuotedLabels(x, m) || hit
 	hit = markOptions(x, m) || hit
 	hit = markQuotedOptions(x, m) || hit
 	hit = markURLs(x, m) || hit
@@ -1116,14 +1118,17 @@ func (m *mask) markReplaced(x string, my *mask) bool {
 // It matches words, not substrings, so that TOKENIZERS_PARALLELISM,
 // KEYBOARD, PATH and local.sharedkeyhint do not match. A few BuildKit
 // attribute names match but hold only the name of a secret, a public key or
-// a flag. PWD also matches, although a shell sets it to the working
-// directory: withholding it costs only a precise comparison of that step.
+// a flag. OTP_VERSION matches too, but the official Erlang images set it to a
+// release number: withholding it would leave no RUN step on them to compare. PWD
+// also matches, although a shell sets it to the working directory: withholding
+// it costs only a precise comparison of that step.
 func isCredentialName(name string) bool {
 	switch name {
 	case "secretOpt",
 		"git.authheadersecret", "git.authtokensecret", "http.authheadersecret",
 		"git.sig.pubkey", "git.sig.rejectexpired", "git.sig.requiresignedtag", "git.sig.ignoresignedtag",
-		"http.sig.pubkey", "http.sig.signature":
+		"http.sig.pubkey", "http.sig.signature",
+		"OTP_VERSION":
 		return false
 	}
 	for w := range words(name) {
@@ -1137,11 +1142,23 @@ func isCredentialName(name string) bool {
 	return false
 }
 
-// isCredential reports whether a variable holds a credential, by its name and,
-// for the names that isPublicKeyName knows, its value.
+// isCredential reports whether a variable or an option holds a credential, by
+// its name and, for the names that take public keys, its value.
 func isCredential(name, value string) bool {
-	return isCredentialName(name) && (!isPublicKeyName(name) || !isPublicKeyIDs(value))
+	switch {
+	case !isCredentialName(name):
+		return false
+	case isPublicKeyName(name):
+		return !isPublicKeyIDs(value)
+	case name == "--recv-key", name == "--recv-keys":
+		return !publicKeyID.MatchString(value)
+	}
+	return true
 }
+
+// publicKeyID matches the ID or the fingerprint of an OpenPGP key in upper case,
+// as gpg prints them, or a variable that holds one.
+var publicKeyID = regexp.MustCompile(`^(?:(?:0x)?(?:[0-9A-F]{8}|[0-9A-F]{16}|[0-9A-F]{32}|[0-9A-F]{40})|\$\w+|\$\{\w+\}|"\$\w+"|"\$\{\w+\}")$`)
 
 // isPublicKeyName reports whether a variable is one that the official Python
 // and PHP images set to the fingerprints of the public keys that sign their
@@ -1152,15 +1169,26 @@ func isPublicKeyName(name string) bool { return name == "GPG_KEY" || name == "GP
 // isPublicKeyIDs reports whether s is nothing but OpenPGP fingerprints of 40
 // hexadecimal digits, separated by white space. They are in upper case, as gpg
 // prints them, because an access token can be 40 digits in lower case.
+//
+// It stops at the first byte that fits no fingerprint, because a value can hold
+// many others that each run to its end.
 func isPublicKeyIDs(s string) bool {
-	found := false
-	for id := range strings.FieldsSeq(s) {
-		if len(id) != 40 || strings.Trim(id, "0123456789ABCDEF") != "" {
+	digits, found := 0, false
+	for i := range len(s) {
+		switch c := s[i]; {
+		case c >= '0' && c <= '9', c >= 'A' && c <= 'F':
+			digits++
+			if digits > 40 {
+				return false
+			}
+		case isSpace(c) && (digits == 0 || digits == 40):
+			found = found || digits == 40
+			digits = 0
+		default:
 			return false
 		}
-		found = true
 	}
-	return found
+	return digits == 40 || digits == 0 && found
 }
 
 // isCredentialWord reports whether one word of a name, in any case, is a
@@ -1180,12 +1208,14 @@ func isCredentialWord(w string) bool {
 	t := string(buf[:len(tail)])
 	if len(t) == len(w) {
 		switch t {
-		case "key", "auth", "authorization", "cookie", "sig", "pass", "pat", "jwt", "bearer", "cred", "credential":
+		case "key", "auth", "authorization", "cookie", "sig", "pass", "pat", "jwt", "bearer", "cred", "credential",
+			"pw", "otp", "oauth":
 			return true
 		}
 	}
 	for _, suffix := range [...]string{
 		"token", "secret", "password", "passwd", "passphrase", "pwd", "pgpass", "dbpass", "passcode",
+		"sshpass", "keypass", "storepass", "privkey",
 		"apikey", "accesskey", "secretkey", "privatekey", "sshkey", "authkey", "masterkey", "signingkey", "encryptionkey",
 	} {
 		if strings.HasSuffix(t, suffix) {
@@ -1256,6 +1286,7 @@ func isNameByte(c byte) bool { return isAlnum(c) || c == '_' || c == '-' || c ==
 // at the end of s when a quote is not closed.
 func markAssignments(s string, m *mask) bool {
 	matched := false
+	w := wordReader{s: s, colon: -1}
 	for i := 0; i < len(s); i++ {
 		if s[i] != '=' {
 			continue
@@ -1267,13 +1298,12 @@ func markAssignments(s string, m *mask) bool {
 		if j == i || !isCredentialName(s[j:i]) {
 			continue
 		}
-		end := valueEnd(s, i+1)
+		end, _ := w.word(i + 1)
 		if !isCredential(s[j:i], s[i+1:end]) {
 			continue
 		}
 		matched = true
 		m.mark(i+1, end)
-		i = end - 1
 	}
 	return matched
 }
@@ -1287,17 +1317,18 @@ func markAssignments(s string, m *mask) bool {
 // the label starts, as in -H "Authorization: x", ends with that string; one
 // after white space runs to the end of the line, as YAML and INI values do;
 // and any other ends at white space.
+//
+// Only a quoted value is not read for labels of its own, because one inside
+// any other can have a value that ends after it.
 func markLabels(s string, m *mask) bool {
 	matched := false
+	w := wordReader{s: s, colon: -1}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if c != ':' && c != '=' || strings.HasPrefix(s[i:], "://") {
 			continue
 		}
-		k := i
-		for k > 0 && (s[k-1] == ' ' || s[k-1] == '\t') {
-			k--
-		}
+		k := skipBlanksBack(s, i)
 		if c == '=' && k == i {
 			continue
 		}
@@ -1317,10 +1348,8 @@ func markLabels(s string, m *mask) bool {
 			continue
 		}
 		matched = true
-		start := i + 1
-		for start < len(s) && (s[start] == ' ' || s[start] == '\t') {
-			start++
-		}
+		separator := i
+		start := skipBlanks(s, i+1)
 		var end int
 		switch {
 		case start < len(s) && isQuote(s[start]):
@@ -1329,34 +1358,138 @@ func markLabels(s string, m *mask) bool {
 				end--
 			}
 			start++
+			i = max(i, end-1)
 		case keyQuote == 0 && j > 0 && isQuote(s[j-1]):
 			end = quoteEnd(s, j-1)
 			if end > start && s[end-1] == s[j-1] {
 				end--
 			}
+			i = max(i, end-1)
 		case start > i+1:
-			end = start
-			for end < len(s) && s[end] != '\n' && s[end] != '\r' {
-				end++
-			}
+			end = w.line(start)
 		default:
-			end = valueEnd(s, start)
+			end, _ = w.word(start)
+		}
+		if isArrow(s, separator) {
+			start = separator + 2
 		}
 		m.mark(start, end)
-		i = max(i, end-1)
 	}
 	return matched
 }
 
+// markQuotedLabels marks the value after a credential name in the forms that
+// markLabels and markAssignments do not read: a name in brackets or in escaped
+// quotes, a quoted name right before an equals sign, a value in escaped quotes
+// and the separator =>, as in "{\"password\":\"x\"}", user[password]=x,
+// ENV "API_TOKEN"="x" and 'password' => 'x'. A quoted value ends at the quote
+// that closes it. One that touches an equals sign is a word of the shell, which
+// can go on after that quote. Any other ends as markLabels ends it.
+//
+// It is a pass of its own because its values can end inside the quoted ones that
+// markLabels does not read for labels. It does not read its own quoted values
+// for them either.
+func markQuotedLabels(s string, m *mask) bool {
+	matched := false
+	w := wordReader{s: s, colon: -1}
+	for i := 0; i < len(s); i++ {
+		if s[i] != ':' && s[i] != '=' {
+			continue
+		}
+		separator := i + 1
+		arrow := isArrow(s, i)
+		if arrow {
+			separator++
+		}
+		name, wrapped := labelName(s, i)
+		start := skipBlanks(s, separator)
+		opening := skipBackslashes(s, start)
+		escapes := opening - start
+		quoted := opening < len(s) && isQuote(s[opening])
+		if !arrow && !wrapped && (!quoted || escapes == 0) || !isCredentialName(name) {
+			continue
+		}
+		matched = true
+		var end int
+		switch {
+		case s[i] == '=' && start == separator:
+			end, _ = w.word(start)
+			if quoted && escapes > 0 {
+				closing := closingQuote(s, opening, escapes)
+				rest, _ := w.word(closing)
+				end = max(end, rest)
+				i = max(i, closing-1)
+			}
+		case quoted:
+			start, end = opening+1, closingQuote(s, opening, escapes)
+			i = max(i, end-1)
+		case start > separator:
+			end = w.line(start)
+		default:
+			end, _ = w.word(start)
+		}
+		m.mark(start, end)
+	}
+	return matched
+}
+
+// labelName returns the name before the separator at s[i], and whether it is
+// written in a way that only markQuotedLabels reads.
+func labelName(s string, i int) (name string, wrapped bool) {
+	k := skipBlanksBack(s, i)
+	if k > 0 && s[k-1] == ']' {
+		k--
+		wrapped = true
+	}
+	if k > 0 && isQuote(s[k-1]) {
+		if s[i] == '=' && k == i {
+			// In "--password"= db, the shell reads db as the next word.
+			value := skipBlanks(s, i+1)
+			wrapped = wrapped || value == i+1 || value < len(s) && isQuote(s[value])
+		}
+		k--
+		for k > 0 && s[k-1] == '\\' {
+			k--
+			wrapped = true
+		}
+	}
+	j := k
+	for j > 0 && isNameByte(s[j-1]) {
+		j--
+	}
+	return s[j:k], wrapped
+}
+
+// isArrow reports whether the separator => is at s[i], as PHP and Ruby write
+// it.
+func isArrow(s string, i int) bool { return strings.HasPrefix(s[i:], "=>") }
+
+func skipBlanks(s string, i int) int {
+	for i < len(s) && isBlank(s[i]) {
+		i++
+	}
+	return i
+}
+
+func skipBlanksBack(s string, i int) int {
+	for i > 0 && isBlank(s[i-1]) {
+		i--
+	}
+	return i
+}
+
+func isBlank(c byte) bool { return c == ' ' || c == '\t' }
+
 // markOptions marks the value of a command-line option that takes a
-// credential, as credentialOption tells, when white space separates them. The
-// option can come right after a quote, as in sh -c "--password x". A value
-// that starts with - is the next option, so the option took none. The value is
-// read for options too, because its quotes and escapes can be another
-// program's.
+// credential, as credentialOption tells, when white space separates them, or
+// when an equals sign does and the value is user:password. The option can come
+// right after a quote, as in sh -c "--password x". A value that starts with - is
+// the next option, so the option took none. The value is read for options too,
+// because its quotes and escapes can be another program's.
 func markOptions(s string, m *mask) bool {
 	matched := false
 	w := wordReader{s: s, colon: -1}
+	quotes := quoteReader{s: s}
 	for i := 0; i < len(s); i++ {
 		quoted := i > 0 && isQuote(s[i-1])
 		if s[i] != '-' || i > 0 && !quoted && !isSpace(s[i-1]) {
@@ -1366,28 +1499,132 @@ func markOptions(s string, m *mask) bool {
 		for i+1 < len(s) && isNameByte(s[i+1]) {
 			i++
 		}
+		if harmless, password := readHarmlessU(s, option, &quotes); harmless {
+			continue
+		} else if password > 0 {
+			end, _ := w.word(password)
+			m.mark(option+len("-u):"), end)
+			matched = true
+			continue
+		}
 		if option+2 < len(s) && (s[option+1] == 'u' || s[option+1] == 'U') && !isSpace(s[option+2]) {
 			// curl also takes -uuser:password, with no space.
-			if end, hasColon := w.word(option); hasColon && (!quoted || colonInQuotes(s[option:])) {
+			if end, hasColon := w.word(option); hasColon && (!quoted || colonInQuotes(s[option:], s[option-1])) {
 				w.markUserPassword(option+2, end, m)
 				matched = true
 				continue
 			}
 		}
 		whole, afterColon := credentialOption(s[option : i+1])
+		if afterColon && strings.HasPrefix(s[option:], "--") && strings.HasPrefix(s[i+1:], "=") && (!quoted || colonInQuotes(s[option:], s[option-1])) {
+			matched = w.markValue(i+2, s[option:i+1], m) || matched
+			continue
+		}
 		start := skipSpace(s, i+1)
 		if !whole && !afterColon || start == i+1 || start == len(s) || s[start] == '-' {
 			continue
 		}
-		matched = w.markValue(start, whole, m) || matched
+		if afterColon && i > option+1 && s[option+1] != '-' && endsLine(s, i+1) {
+			// Tools other than curl have such options, as in sort -nu.
+			continue
+		}
+		matched = w.markValue(start, s[option:i+1], m) || matched
 	}
 	return matched
 }
 
-// colonInQuotes reports whether s, which follows a quote, has a colon before
-// the next quote or right after it. A later one can be in another argument.
-func colonInQuotes(s string) bool {
-	i := strings.IndexAny(s, `:"'`)
+// readHarmlessU reports whether the option at s[i] is the -u of a command that
+// takes no user: that of date before a format, as in date -u +%H:%M, or that of
+// id in $(id -u):$(id -g). Only these exact forms are harmless, because other
+// text around them can be a credential. When text follows $(id -g), as in
+// curl -u $(id -u):$(id -g)password, password is the index where that starts.
+func readHarmlessU(s string, i int, quotes *quoteReader) (harmless bool, password int) {
+	if start := i - len("$(id "); strings.HasSuffix(s[:i], "$(id ") {
+		const ids = "-u):$(id -g)"
+		if !strings.HasPrefix(s[i:], ids) {
+			return false, 0
+		}
+		end := i + len(ids)
+		if quotes.standsAlone(start, end) {
+			return true, 0
+		}
+		return false, end
+	}
+	before := s[:skipBlanksBack(s, i)]
+	command, ok := strings.CutSuffix(before, "date")
+	if !ok || len(before) == i {
+		return false, 0
+	}
+	format := dateFormat.FindString(s[i:])
+	if format == "" {
+		return false, 0
+	}
+	end := i + len(format)
+	command = command[:skipBlanksBack(command, len(command))]
+	for _, substitution := range [...][2]string{{"$(", ")"}, {"`", "`"}} {
+		if outside, inside := strings.CutSuffix(command, substitution[0]); inside {
+			return strings.HasPrefix(s[end:], substitution[1]) && quotes.standsAlone(len(outside), end+1), 0
+		}
+	}
+	starts := command == "" || command == "RUN" || strings.IndexByte("\r\n;&|", command[len(command)-1]) >= 0
+	return starts && endsCommand(s[end:]), 0
+}
+
+// dateFormat matches the -u option of date and a format after it that holds only
+// conversions and separators, so that it has no room for a password.
+var dateFormat = regexp.MustCompile(`^-u[ \t]+(?:\+` + dateParts + `+|\+"(?:` + dateParts + `| )+"|\+'(?:` + dateParts + `| )+'|"\+(?:` + dateParts + `| )+"|'\+(?:` + dateParts + `| )+')`)
+
+const dateParts = `(?:%[-_0^#]?[A-Za-z%]|[-_/.:TZ])`
+
+// endsCommand reports whether nothing touches the command before s but a
+// semicolon.
+func endsCommand(s string) bool {
+	s = strings.TrimPrefix(s, ";")
+	return s == "" || isSpace(s[0])
+}
+
+// quoteReader tells whether a command substitution in s is a word of its own,
+// perhaps in quotes. Text after a quote that closes the string before the
+// command, as in ""$(id -u):$(id -g)" password", is still part of the word.
+//
+// Only a shell parser can tell what a quote does when others come before it, so
+// the quotes around a command count only when there are none but those of
+// commands that it has accepted. Nor do they count after an expansion such as
+// ${NAME:-, where white space does not end the word.
+type quoteReader struct {
+	s string
+	// next is where to look for other quotes and expansions from, and found
+	// whether there was one before it.
+	next  int
+	found bool
+}
+
+// openExpansion matches the start of any expansion but a plain ${NAME}.
+var openExpansion = regexp.MustCompile(`\$\{\w*(?:[^\w}]|$)`)
+
+// standsAlone reports whether the command s[start:end] is surely a word of its
+// own. Each start must be after the one before it.
+func (q *quoteReader) standsAlone(start, end int) bool {
+	rest := q.s[end:]
+	if start == 0 || !isQuote(q.s[start-1]) {
+		return endsCommand(rest)
+	}
+	opening := start - 1
+	escaped := opening > 0 && (q.s[opening-1] == '\\' || q.s[opening-1] == '`')
+	before := q.s[q.next:opening]
+	q.found = q.found || escaped || strings.ContainsAny(before, `"'`) || openExpansion.MatchString(before)
+	q.next = opening
+	if q.found || rest == "" || rest[0] != q.s[opening] || !endsCommand(rest[1:]) {
+		return false
+	}
+	q.next = end + 1
+	return true
+}
+
+// colonInQuotes reports whether s, which follows quote, has a colon before the
+// next one or right after it. A later one can be in another argument.
+func colonInQuotes(s string, quote byte) bool {
+	i := strings.IndexAny(s, ":"+string(rune(quote)))
 	return i >= 0 && (s[i] == ':' || i+1 < len(s) && s[i+1] == ':')
 }
 
@@ -1432,9 +1669,9 @@ func markQuotedOptions(s string, m *mask) bool {
 			// The shell joins what touches the quotes to the option.
 			switch {
 			case s[start] == '=':
-				matched = w.markValue(start+1, whole, m) || matched
+				matched = w.markValue(start+1, s[option:i+1], m) || matched
 			case i == option+1:
-				matched = w.markValue(start, whole, m) || matched
+				matched = w.markValue(start, s[option:i+1], m) || matched
 			}
 			continue
 		}
@@ -1465,7 +1702,7 @@ func markQuotedOptions(s string, m *mask) bool {
 				}
 				start += colon + 1
 			}
-			if start == end {
+			if start == end || whole && !isCredential(s[option:i+1], s[start:end]) {
 				continue
 			}
 			m.mark(start, end)
@@ -1473,7 +1710,7 @@ func markQuotedOptions(s string, m *mask) bool {
 			// A variable of a program, or an operator of the shell.
 			continue
 		default:
-			matched = w.markValue(start, whole, m) || matched
+			matched = w.markValue(start, s[option:i+1], m) || matched
 			continue
 		}
 		matched = true
@@ -1532,6 +1769,8 @@ type wordReader struct {
 	// colon is the first colon at or after the start of the last word, or
 	// len(s).
 	colon int
+	// lineEnd is the end of the last line that line found.
+	lineEnd int
 
 	// usersRead and users are read and ends for userEnd, and marked holds the
 	// ends whose words markUserPassword has marked.
@@ -1550,6 +1789,8 @@ func (w *wordReader) word(start int) (end int, hasColon bool) {
 		}
 	}
 	switch {
+	case start == len(w.s):
+		end = start
 	case w.ends != nil:
 		end = w.ends[start]
 	case w.read > len(w.s):
@@ -1562,6 +1803,18 @@ func (w *wordReader) word(start int) (end int, hasColon bool) {
 	return end, w.colon < end
 }
 
+// line returns the end of the line that s[start] is on. Each start must be at or
+// after the one before it.
+func (w *wordReader) line(start int) int {
+	if w.lineEnd < start {
+		w.lineEnd = start
+		for w.lineEnd < len(w.s) && w.s[w.lineEnd] != '\n' && w.s[w.lineEnd] != '\r' {
+			w.lineEnd++
+		}
+	}
+	return w.lineEnd
+}
+
 // wordEnds returns valueEnd(s, i) for every index i of s. It reads s from its
 // end, and keeps where the word ends from the next two indexes on when they
 // are outside quotes, inside single quotes and inside double quotes.
@@ -1572,8 +1825,15 @@ func wordEnds(s string) []int {
 	for i := len(s) - 1; i >= 0; i-- {
 		b, q, d := bare[0], single[0], double[0]
 		switch s[i] {
-		case '\\':
-			b, d = bare[1], double[1]
+		case '\\', '`':
+			if s[i] == '\\' {
+				b, d = bare[1], double[1]
+			}
+			if next := i + continuationAt(s, i); next == n {
+				b = n
+			} else if next > i {
+				b = ends[next]
+			}
 		case '\'':
 			b, q = single[0], bare[0]
 		case '"':
@@ -1587,15 +1847,18 @@ func wordEnds(s string) []int {
 	return ends
 }
 
-// markValue marks the word that starts at s[start], or only the password in it
-// unless whole is set. It reports whether there was one. Each start must be at
-// or after the one before it.
-func (w *wordReader) markValue(start int, whole bool, m *mask) bool {
+// markValue marks the word that starts at s[start], or only the password in it,
+// as credentialOption tells for the option before it. It reports whether there
+// was one. Each start must be at or after the one before it.
+func (w *wordReader) markValue(start int, option string, m *mask) bool {
 	if start == len(w.s) {
 		return false
 	}
+	whole, _ := credentialOption(option)
 	end, hasColon := w.word(start)
 	switch {
+	case whole && !isCredential(option, w.s[start:end]):
+		return false
 	case whole:
 		m.mark(start, end)
 		return start < end
@@ -1611,7 +1874,9 @@ func (w *wordReader) markValue(start int, whole bool, m *mask) bool {
 // quote stays, so that what is left reads as it did. The whole word goes
 // when there is no such colon, when the quotes do not close, and when white
 // space comes before the colon, because a user name with white space is
-// likelier to be quotes that took in more of the command.
+// likelier to be quotes that took in more of the command. It also goes when a
+// backtick ends a line before the colon, because the backtick can close a
+// command substitution as well as continue the line.
 func (w *wordReader) markUserPassword(start, end int, m *mask) {
 	at := w.userEnd(start)
 	if w.marked[at] {
@@ -1623,7 +1888,7 @@ func (w *wordReader) markUserPassword(start, end int, m *mask) {
 		w.marked = map[userEnd]bool{}
 	}
 	w.marked[at] = true
-	if at.index >= end || w.s[at.index] != ':' {
+	if at.index >= end || w.s[at.index] != ':' || endsLineWithBacktick(w.s[start:at.index]) {
 		m.mark(start, end)
 		return
 	}
@@ -1645,6 +1910,10 @@ func (w *wordReader) markUserPassword(start, end int, m *mask) {
 	}
 	m.mark(password, closing)
 	m.mark(closing+1, end)
+}
+
+func endsLineWithBacktick(s string) bool {
+	return strings.Contains(s, "`\n") || strings.Contains(s, "`\r\n")
 }
 
 // userEnd is where the user name of a user:password word ends: at a colon or
@@ -1669,6 +1938,8 @@ func (w *wordReader) userEnd(start int) userEnd {
 	i := start
 	for i < len(w.s) && w.s[i] != ':' && !isSpace(w.s[i]) {
 		switch c := w.s[i]; {
+		case quote == 0 && continuationAt(w.s, i) > 0:
+			i += continuationAt(w.s, i) - 1
 		case c == '\\' && quote != '\'':
 			i++
 		case quote == 0 && isQuote(c):
@@ -1692,8 +1963,15 @@ func userEnds(s string) []userEnd {
 	for i := n - 1; i >= 0; i-- {
 		b, q, d := bare[0], single[0], double[0]
 		switch c := s[i]; {
-		case c == '\\':
-			b, d = bare[1], double[1]
+		case c == '\\', c == '`':
+			if c == '\\' {
+				b, d = bare[1], double[1]
+			}
+			if next := i + continuationAt(s, i); next == n {
+				b = userEnd{n, 0}
+			} else if next > i {
+				b = ends[next]
+			}
 		case c == ':' || isSpace(c):
 			b, q, d = userEnd{i, 0}, userEnd{i, '\''}, userEnd{i, '"'}
 		case c == '\'':
@@ -1711,18 +1989,34 @@ func userEnds(s string) []userEnd {
 // whole, after an option whose name looks like a credential, as in
 // --password x, or after the colon, as curl and wget take user:password
 // after -u and --user, and curl takes a proxy's after -U and --proxy-user.
+// Other short options can come before the u, as in curl -fsSLu.
 func credentialOption(option string) (whole, afterColon bool) {
 	switch option {
-	case "-u", "--user", "-U", "--proxy-user":
+	case "--user", "--proxy-user":
 		return false, true
 	}
 	name, ok := strings.CutPrefix(option, "--")
+	if !ok {
+		return false, isShortUserOption(option)
+	}
 	for i := range len(name) {
 		if !isNameByte(name[i]) {
 			return false, false
 		}
 	}
-	return ok && name != "" && isCredentialName(name), false
+	return isCredentialName(option), false
+}
+
+// isShortUserOption reports whether option is -u or -U, perhaps after other
+// short options of curl. Only those that take no value can come before it: the
+// rest of any other, as in the -eu of a shell, is its value. They are the
+// ARG_NONE and ARG_BOOL options in curl's src/tool_getparam.c.
+func isShortUserOption(option string) bool {
+	letters, ok := strings.CutPrefix(option, "-")
+	if !ok || letters == "" || strings.IndexByte("uU", letters[len(letters)-1]) < 0 {
+		return false
+	}
+	return strings.Trim(letters[:len(letters)-1], "012346BGIJLMNORSVZafgijklnpqsv") == ""
 }
 
 func isQuote(c byte) bool { return c == '"' || c == '\'' }
@@ -1732,8 +2026,12 @@ func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\
 func valueEnd(s string, i int) int {
 	for i < len(s) {
 		switch c := s[i]; c {
-		case '\\':
-			i += 2
+		case '\\', '`':
+			n := continuationAt(s, i)
+			if n == 0 && c == '\\' {
+				n = 2
+			}
+			i += max(n, 1)
 		case '"', '\'':
 			i = quoteEnd(s, i)
 		case ' ', '\t', '\n', '\r':
@@ -1823,6 +2121,13 @@ func skipSpace(s string, i int) int {
 	return i
 }
 
+// endsLine reports whether only white space comes between s[i] and the end of a
+// line that is not continued.
+func endsLine(s string, i int) bool {
+	i = skipBlanks(s, i)
+	return i < len(s) && (s[i] == '\n' || s[i] == '\r')
+}
+
 func nextWord(s string, i int) (string, int) {
 	j := i
 	for j < len(s) && s[j] != ' ' && s[j] != '\t' && s[j] != '\r' && s[j] != '\n' && continuationAt(s, j) == 0 {
@@ -1831,13 +2136,16 @@ func nextWord(s string, i int) (string, int) {
 	return s[i:j], j
 }
 
-// continuationAt returns the length of a line continuation at s[i], a
-// backslash and a line break, or 0 when there is none.
+// continuationAt returns the length of a line continuation at s[i], or 0 when
+// there is none: a line break after a backslash, or after a backtick, which a
+// Dockerfile's escape directive and PowerShell use instead.
 func continuationAt(s string, i int) int {
 	switch {
-	case strings.HasPrefix(s[i:], "\\\n"):
+	case s[i] != '\\' && s[i] != '`':
+		return 0
+	case strings.HasPrefix(s[i+1:], "\n"):
 		return 2
-	case strings.HasPrefix(s[i:], "\\\r\n"):
+	case strings.HasPrefix(s[i+1:], "\r\n"):
 		return 3
 	}
 	return 0

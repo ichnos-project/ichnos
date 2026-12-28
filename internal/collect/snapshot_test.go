@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1704,5 +1705,34 @@ func BenchmarkSnapshot(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// TestSharedContextDirTime checks that many build contexts that share one
+// directory do not each cost a check of it.
+func TestSharedContextDirTime(t *testing.T) {
+	fastest := func(dir string) time.Duration {
+		steps := make([]step, 4000)
+		for i := range steps {
+			steps[i].op = jsontext.Value(fmt.Sprintf(`{"Op":{"source":{"identifier":"local://c","attrs":{"local.excludepatterns":"[\"%d\"]"}}}}`, i))
+			steps[i].vertex = -1
+		}
+		r := &Record{&recordData{attrs: map[string]string{"vcs:localdir:c": dir}, builds: []build{{platform: "p", steps: steps}}}}
+		best := time.Duration(math.MaxInt64)
+		for range 5 {
+			start := time.Now()
+			s, err := Snapshot(t.Context(), r)
+			best = min(best, time.Since(start))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c := s.Platforms[0].Contexts; len(c) != len(steps) || c[0].Dir != dir {
+				t.Fatalf("%d contexts, want %d with the directory", len(c), len(steps))
+			}
+		}
+		return best
+	}
+	if short, long := fastest("a"), fastest(strings.Repeat("a/", maxPathBytes/2-1)+"a"); long > 4*short {
+		t.Errorf("Snapshot() took %v with a long directory and %v with a short one, want about the same", long, short)
 	}
 }
