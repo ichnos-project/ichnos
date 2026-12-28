@@ -72,7 +72,7 @@ An example of the planned pull request comment:
 
 ## Roadmap
 
-The [roadmap](ROADMAP.md) lists the planned releases, from an offline compare in v0.1 to stable configuration and report schemas in v1.0. Changes are recorded in the [changelog](CHANGELOG.md), and the release process is described in [RELEASES.md](RELEASES.md).
+The [roadmap](ROADMAP.md) lists the planned releases, from an offline compare in v0.1 to stable configuration and report schemas in v1.0. The changes in each version are in its [release notes](https://github.com/ichnos-project/ichnos/releases), and the release process is described in [RELEASES.md](RELEASES.md).
 
 ## Community
 
