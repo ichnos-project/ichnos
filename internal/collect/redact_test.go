@@ -2581,8 +2581,6 @@ func checkQuotedLabel(t *testing.T, name, value string) {
 	}
 }
 
-// checkUserPassword checks every option that takes user:password, apart from
-// one joined to other short options.
 func checkUserPassword(t *testing.T, password string) {
 	t.Helper()
 	if len(password) < 4 || strings.ContainsAny(password, " \t\r\n\"'\\*") {
