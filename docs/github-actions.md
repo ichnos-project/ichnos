@@ -2,7 +2,7 @@
 
 ## Compare Two Builds by Hand
 
-On GitHub.com, `docker/build-push-action` v6.0.0 or later uploads the build record of each build as an artifact, whose name ends in `.dockerbuild`, unless the workflow [turns that off](https://docs.docker.com/build/ci/github-actions/build-summary/#disable-build-record-upload). List the artifacts of a workflow run with the [GitHub CLI](https://cli.github.com/), where the run ID is the number after `/runs/` in the address of the run:
+On GitHub.com, `docker/build-push-action` v6.0.0 or later uploads the build record of each build as an artifact, whose name ends in `.dockerbuild`, unless the workflow [turns that off](https://docs.docker.com/build/ci/github-actions/build-summary/#disable-build-record-upload), which needs v6.3.0 or later. List the artifacts of a workflow run with the [GitHub CLI](https://cli.github.com/), where the run ID is the number after `/runs/` in the address of the run:
 
 ```sh
 gh api repos/OWNER/REPO/actions/runs/RUN_ID/artifacts --paginate --jq '.artifacts[] | "\(.id) \(.name)"'
