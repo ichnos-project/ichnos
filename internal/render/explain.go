@@ -19,7 +19,7 @@ type explanation struct {
 	advice   []string
 }
 
-const unprovenIntro = "The build records show these changes, and do not prove that they caused this miss:"
+const unprovenIntro = "Ichnos found these changes, and they do not prove what caused this miss:"
 
 // explain says when a limit kept changes from being found. For a cause that is
 // unknown, that is one of the possible causes.
@@ -112,6 +112,9 @@ func possibleText(p report.Possible, cache *report.Cache) string {
 	switch p {
 	case report.PossibleSourceContent:
 		return "The files that this step, or a step before it, copies or mounts may have changed. Compare them with the base branch."
+	case report.PossibleGeneratedFile:
+		return "Git shows no change at the paths that this step, or a step before it, copies or mounts from the build context. " +
+			"A file there that is not in Git, such as a generated one, may have changed, or one that a symbolic link leads to."
 	case report.PossibleIgnorePatterns:
 		return "The `.dockerignore` patterns changed, which may change the files that this step, or a step before it, copies. Check what the new patterns let in or leave out."
 	case report.PossibleRemoteSource:
@@ -191,6 +194,8 @@ func changeText(c report.Change, missed report.Step) string {
 		return "The variable " + codeSpan(c.Name) + " was added, removed or given another value, which changes " + line + "."
 	case report.ChangeRemoteSource:
 		return "The address that " + line + " loads from, or the content there, is not the same as in the base build."
+	case report.ChangeFile:
+		return "The file " + codeSpan(c.Name) + " is not the same in the commits of the two builds, and " + line + " reads it."
 	case report.ChangeOther:
 		return "Another setting of " + line + " changed, such as its user or a mount. Ichnos cannot say which."
 	}
@@ -207,6 +212,8 @@ func changeAdvice(k report.ChangeKind) string {
 		return "If the value changes on every build, as a build number or a date does, set the variable as late in the Dockerfile as you can."
 	case report.ChangeRemoteSource:
 		return "If you meant to load the new content, there is nothing to fix. If you did not, use an address that names a fixed version or commit."
+	case report.ChangeFile:
+		return "If you meant to change the files, there is nothing to fix. If the image does not need them, list them in `.dockerignore` or copy fewer files."
 	case report.ChangeOther:
 	}
 	return "Compare this step's settings with the base build, starting with `USER`, `WORKDIR` and `RUN --mount`."

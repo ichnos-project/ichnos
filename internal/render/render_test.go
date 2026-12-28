@@ -59,7 +59,7 @@ func platformOf(name string, hits int, misses ...report.Miss) report.Platform {
 func compared(platforms ...report.Platform) *report.Report {
 	return &report.Report{
 		SchemaVersion: report.SchemaVersion, Status: report.StatusCompared,
-		BaseProvenance: snapshot.ProvenanceRead, PRProvenance: snapshot.ProvenanceRead,
+		BaseProvenance: snapshot.ProvenanceRead, PRProvenance: snapshot.ProvenanceRead, GitDiff: report.GitDiffNotRequested,
 		Cache:     report.Cache{State: report.CacheUsed, Imports: imports(snapshot.CacheGHA), NoCacheStages: []string{}},
 		Platforms: platforms, NotCompared: []report.NotCompared{},
 	}
@@ -133,11 +133,13 @@ func goldenReports() map[string]*report.Report {
 		"change-base-image":     change(report.ChangeBaseImage, "", from),
 		"change-environment":    change(report.ChangeEnvironment, "BUILD_ID", build),
 		"change-remote-source":  change(report.ChangeRemoteSource, "", line(4, "ADD https://example.com/tool.tgz /opt/")),
+		"change-file":           change(report.ChangeFile, "src/main.go", src),
 		"change-other-field":    change(report.ChangeOther, "", build),
 		"change-unknown-value":  change("later-change", "", build),
 		"change-none":           one(miss(build, report.CauseInputChanged, 0)),
 		"changes-more-than-one": one(changed(miss(build, report.CauseInputChanged, 0), manyChanges(build, 7)...)),
 
+		"unknown-generated-file": one(possible(miss(src, report.CauseUnknown, 120), report.PossibleGeneratedFile, report.PossibleIncompleteCache)),
 		"unknown-source-content": one(possible(miss(src, report.CauseUnknown, 120), report.PossibleSourceContent, report.PossibleIncompleteCache)),
 		"unknown-incomplete-cache-no-import": withCache(one(possible(miss(src, report.CauseUnknown, 120), report.PossibleIncompleteCache)),
 			report.Cache{State: report.CacheUsed, Imports: []report.CacheImport{}, NoCacheStages: []string{}}),
@@ -189,6 +191,15 @@ func goldenReports() map[string]*report.Report {
 		{Platform: "linux/s390x", Reason: report.ReasonOnlyInBase},
 	}
 	reports["platforms-not-compared"] = everyReason
+
+	for _, d := range []report.GitDiff{
+		report.GitDiffCompared, report.GitDiffBaseNoCommit, report.GitDiffPRNoCommit, report.GitDiffBaseDirty, report.GitDiffPRDirty,
+		report.GitDiffBaseNotFound, report.GitDiffPRNotFound, report.GitDiffTooLarge, "later-value",
+	} {
+		r := one(possible(miss(src, report.CauseUnknown, 120), report.PossibleSourceContent, report.PossibleIncompleteCache))
+		r.GitDiff = d
+		reports["git-diff-"+string(d)] = r
+	}
 
 	full := compared(
 		platformOf(amd64, 2,

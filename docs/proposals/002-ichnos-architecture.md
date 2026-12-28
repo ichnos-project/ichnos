@@ -110,6 +110,7 @@ internal/
   baseline/                       file, GitHub cache, GitHub artifact, GitLab, OCI providers
   ci/                             CI context: event, refs, merge base, cache mode
   match/ compare/ explain/
+  gitdiff/                        files that differ between two commits, from the git command
   audit/                          rule model, registry, one file per rule
   render/                         markdown, json, sarif, codequality, annotations
   publish/                        privileged side: validate, render, update the comment
@@ -210,7 +211,7 @@ With `--no-cache`, BuildKit does not look for a `RUN`, `COPY` or `ADD` step at a
 
 CI configuration and the CI API can narrow `incomplete-cache` and `cache-not-used` to `scope-mismatch`, `min-mode` or `readonly-trigger`, and snapshots can show `cold-builder` and `builder-version`. An empty `type=local` import leaves no trace in the record, so only CI configuration can tell it from no import. `nondeterministic-input` waits for the repeat-build mode in Future Milestones.
 
-A diff is unavailable under `ichnos compare`, in a shallow checkout, or when a built commit is unknown. That counts as no evidence, never as an empty diff, and so does a build context directory that is unknown. For a step that copies from the build context, the report then gives `unknown` and lists the possible causes in its evidence, including a `.dockerignore` change when the patterns differ. Below the confidence threshold, Ichnos also reports `unknown` and shows its evidence.
+A diff is unavailable when `ichnos compare` runs without `--repo`, in a shallow checkout, when a built commit is unknown, or when a record says that its build had uncommitted changes. That counts as no evidence, never as an empty diff, and so does a build context directory that is unknown. For a step that copies from the build context, the report then gives `unknown` and lists the possible causes in its evidence, including a `.dockerignore` change when the patterns differ. A file in the diff that a step reads is certain to change its cache key, and so gives `input-changed`, unless another step of the base build has the same definition and may have read the same content from another path. A diff that holds no such file does not clear the step either: the cause stays `unknown`, because Git does not show a generated file. Below the confidence threshold, Ichnos also reports `unknown` and shows its evidence.
 
 Steps are never aligned or compared by digest, line number or step name. Each build gives its build context a new session ID, which changes the digest of every step that descends from it even when nothing changed. A digest rule in an earlier version of this proposal failed for that reason, and the [scenario lab](../../lab/README.md) has the measurements. Line numbers shift when a line is added, and step names contain expanded build arguments. Causes ship as alpha until the lab measures them on more BuildKit versions and on real projects.
 
@@ -273,7 +274,7 @@ gates:
 |---|---|---|
 | `ichnos collect` | Build job | Capture a build record; redact; write `snapshot.json` |
 | `ichnos check` | Pull request job | Fetch the baseline, compare, explain and audit; write `report.json` |
-| `ichnos compare BASE PR` | Anywhere | The same analysis, offline, from two records, as `-f markdown` (the default) or `json`. It has no pull request diff, so causes that need one are `unknown`. |
+| `ichnos compare BASE PR` | Anywhere | The same analysis, offline, from two records, as `-f markdown` (the default) or `json`. With `--repo DIR`, it asks Git for the files that differ between the two built commits. Without it, causes that need a diff are `unknown`. |
 | `ichnos audit` | Anywhere | Audit the configuration with no baseline |
 | `ichnos render -f FORMAT` | Anywhere | Render `report.json` as markdown, json, sarif or codequality |
 | `ichnos publish github` | Trusted job | Validate, render and update the pull request comment |
@@ -285,7 +286,7 @@ gates:
 | 0 | Finished, and no enforced gate failed. This includes "no baseline" in the default mode. |
 | 1 | An enforced gate failed (`gates.mode: enforce` only) |
 | 2 | Usage or configuration error |
-| 3 | No usable input: a record cannot be read, or two that were read cannot be compared. In the second case the report is still written, and says why. |
+| 3 | No usable input: a record or the repository of `--repo` cannot be read, or two records that were read cannot be compared. In the last case the report is still written, and says why. |
 | 4 | Internal failure, or an interrupted run |
 
 ### Integrations
@@ -357,8 +358,8 @@ Ichnos holds the records it compares in memory. Parsers enforce size limits on r
 
 | Release | Target | Scope |
 |---|---|---|
-| v0.1 | Jan 2027 | Offline compare; first miss and, when the records show it, the changed input; time accounting; JSON and Markdown |
-| v0.2 | Mar 2027 | Causes with confidence; changed files from the diff; builder versions; GitHub Action |
+| v0.1 | Jan 2027 | Offline compare; first miss and, when the records show it, the changed input; changed files from the Git diff; time accounting; JSON and Markdown |
+| v0.2 | Mar 2027 | Causes with confidence; builder versions; GitHub Action |
 | v0.3 | May 2027 | Audit rules; SARIF; configuration file and JSON Schema; opt-in gates |
 | v0.4 | Aug 2027 | GitLab, Buildkite, Jenkins and Tekton; `buildctl` collector; OCI baselines |
 | v0.5 | Oct 2027 | OpenTelemetry traces and metrics |
@@ -370,3 +371,4 @@ Ichnos holds the records it compares in memory. Parsers enforce size limits on r
 - 2026-12-25: added the causes `input-changed` and `earlier-miss` for the report
 - 2026-12-25: gave a definite cause only when the records rule out every other one, and put `evicted` and `no-cache` before `input-changed`
 - 2026-12-26: gave `input-changed` only when no step of the base build may have the same cache key
+- 2026-12-28: moved the changed files of a Git diff from v0.2 to v0.1, with `ichnos compare --repo`

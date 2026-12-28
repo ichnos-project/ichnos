@@ -433,6 +433,8 @@ func (h *hasher) leaveOutNull() (bool, error) {
 type readFact struct {
 	input int
 	src   string
+	// filtered is true for a copy that reads only a part of what is at src.
+	filtered bool
 }
 
 // opFacts is what a snapshot uses from one redacted step definition.
@@ -787,7 +789,7 @@ func (r *stepReader) mount() (snapshot.Fingerprint, error) {
 			r.facts.rootInput = -1
 		}
 		if input >= 0 {
-			if err := r.addRead(input, selector); err != nil {
+			if err := r.addRead(readFact{input: input, src: selector}); err != nil {
 				return snapshot.Fingerprint{}, err
 			}
 		}
@@ -1098,7 +1100,7 @@ func (r *stepReader) action() (snapshot.Fingerprint, error) {
 		return r.h.value()
 	}
 	input := 0
-	src, isCopy := "", false
+	src, isCopy, filtered := "", false, false
 	f, err := r.h.object(func(name []byte) (snapshot.Fingerprint, uint8, error) {
 		switch string(name) {
 		case "secondaryInput":
@@ -1120,6 +1122,8 @@ func (r *stepReader) action() (snapshot.Fingerprint, error) {
 				isCopy = true
 				f, err := r.h.object(func(name []byte) (snapshot.Fingerprint, uint8, error) {
 					if string(name) != "src" {
+						filtered = filtered || r.j.peek() == jsontext.KindBeginArray &&
+							(string(name) == "include_patterns" || string(name) == "exclude_patterns")
 						f, err := r.h.value()
 						return f, 0, err
 					}
@@ -1142,7 +1146,7 @@ func (r *stepReader) action() (snapshot.Fingerprint, error) {
 	}
 	switch {
 	case isCopy && input >= 0:
-		if err := r.addRead(input, src); err != nil {
+		if err := r.addRead(readFact{input: input, src: src, filtered: filtered}); err != nil {
 			return snapshot.Fingerprint{}, err
 		}
 	case isCopy:
@@ -1171,13 +1175,12 @@ func (h *hasher) readPaths(reads []readFact) snapshot.Fingerprint {
 	return h.sum(tagPaths, h.scrap)
 }
 
-// addRead notes that the step reads src from its input'th input.
-func (r *stepReader) addRead(input int, src string) error {
+func (r *stepReader) addRead(read readFact) error {
 	if r.h.sources == r.h.lim.sources {
 		return &LimitError{What: "sources read from other steps", Limit: int64(r.h.lim.sources)}
 	}
 	r.h.sources++
-	r.facts.reads = append(r.facts.reads, readFact{input: input, src: src})
+	r.facts.reads = append(r.facts.reads, read)
 	return nil
 }
 

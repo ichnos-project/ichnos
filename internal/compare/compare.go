@@ -14,6 +14,8 @@ type Result struct {
 	Platforms []Platform
 	// NotCompared is what report.Report.NotCompared holds.
 	NotCompared []report.NotCompared
+	// GitDiff is what report.Report.GitDiff holds. AddFiles sets it.
+	GitDiff report.GitDiff
 }
 
 // Platform is what differs for one target platform.
@@ -36,7 +38,8 @@ type Step struct {
 	// on the variables that Changes lists.
 	Omitted int
 	// NotExamined is true when a limit stopped the comparison of the step's
-	// environment variables, so Changes names none of them.
+	// environment variables, or of the files that it reads, so Changes can be
+	// missing some.
 	NotExamined bool
 	// AncestorChanged is true when the step's ancestor fingerprints differ, so
 	// the step or one it descends from changed.
@@ -51,4 +54,10 @@ type Step struct {
 	// IgnoreChanged is true when a build context that the step reads has other
 	// .dockerignore patterns.
 	IgnoreChanged bool
+	// FilesSame is true when AddFiles found that none of the files that the step
+	// reads from a local build context differs between the two commits.
+	FilesSame bool
+	// FilesDiffer is true when the changed files that AddFiles found are certain to
+	// change what the step reads.
+	FilesDiffer bool
 }

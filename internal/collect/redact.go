@@ -267,9 +267,9 @@ type scrubber struct {
 	j         *jsonReader
 }
 
-// newScrubber collects the distinct credential values of r. It counts their
-// size as it finds them, so a record cannot make it hold more than the limit.
-func newScrubber(r *Record) (scrubber, error) {
+// newScrubber collects the distinct credential values of the records. It counts
+// their size as it finds them, so a record cannot make it hold more than the limit.
+func newScrubber(records ...*Record) (scrubber, error) {
 	known := map[string]bool{}
 	total := 0
 	add := func(v string) error {
@@ -282,18 +282,20 @@ func newScrubber(r *Record) (scrubber, error) {
 		known[v] = true
 		return nil
 	}
-	for k, v := range r.attrs {
-		if name, ok := strings.CutPrefix(k, "build-arg:"); ok && isCredentialName(name) {
-			if err := add(v); err != nil {
-				return scrubber{}, err
+	j := newJSONReader(nil)
+	for _, r := range records {
+		for k, v := range r.attrs {
+			if name, ok := strings.CutPrefix(k, "build-arg:"); ok && isCredentialName(name) {
+				if err := add(v); err != nil {
+					return scrubber{}, err
+				}
 			}
 		}
-	}
-	j := newJSONReader(nil)
-	for _, b := range r.builds {
-		for _, st := range b.steps {
-			if err := forEachEnvValue(j, st.op, add); err != nil {
-				return scrubber{}, err
+		for _, b := range r.builds {
+			for _, st := range b.steps {
+				if err := forEachEnvValue(j, st.op, add); err != nil {
+					return scrubber{}, err
+				}
 			}
 		}
 	}

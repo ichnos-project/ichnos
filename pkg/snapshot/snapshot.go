@@ -187,6 +187,10 @@ type Step struct {
 	// or ADD instruction copies, and those that a RUN instruction mounts,
 	// with a bind mount or a cache mount.
 	Sources []Source `json:"sources,omitempty"`
+	// SourcesPartial is true when Sources does not say exactly what the step
+	// reads from a local build context: a path is left out, or the step filters
+	// what it copies, as COPY --exclude and COPY --parents do.
+	SourcesPartial bool `json:"sourcesPartial,omitzero"`
 }
 
 // OpType is the kind of a BuildKit operation.
@@ -305,7 +309,7 @@ type Source struct {
 	// wildcards. A path that is not clean, does not stay within the
 	// context, or holds a backslash, a colon, a character that is not
 	// graphic or a reserved Windows name, is left out. The step's Paths
-	// fingerprint still covers it, and nothing else shows that it is missing.
+	// fingerprint still covers it, and its SourcesPartial is true.
 	Path string `json:"path"`
 }
 

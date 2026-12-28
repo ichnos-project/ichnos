@@ -6,7 +6,7 @@
 
 **Why:** We cannot tell from the build records.
 
-**What else differs:** The build records show these changes, and do not prove that they caused this miss:
+**What else differs:** Ichnos found these changes, and they do not prove what caused this miss:
 
 - The text of this line is not the same as in the base build.
 

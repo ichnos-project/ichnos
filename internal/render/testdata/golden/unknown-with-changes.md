@@ -9,7 +9,7 @@
 - The content that this step, or a step before it, gets from a URL or a Git repository may have changed. Check whether that address always gives the same content.
 - The cache may not have held this step. Check that the base build exports its cache with `mode=max`: the default, `mode=min`, keeps only the steps whose layers are in the final image. An inline cache is always `mode=min`: use a separate registry cache instead.
 
-**What else differs:** The build records show these changes, and do not prove that they caused this miss:
+**What else differs:** Ichnos found these changes, and they do not prove what caused this miss:
 
 - Another setting of this line changed, such as its user or a mount. Ichnos cannot say which.
 
