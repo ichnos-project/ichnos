@@ -28,7 +28,7 @@ Ichnos is a command-line tool that explains why a container build missed its cac
 
 ## Getting Started
 
-Download the archive for your system from the [releases page](https://github.com/ichnos-project/ichnos/releases), [verify it](RELEASES.md#verifying-a-release) and unpack it. Or run `make build` in a clone of this repository, with the Go version in [`go.mod`](go.mod) or a later one, which writes `bin/ichnos`.
+Download the archive for your system from the [releases page](https://github.com/ichnos-project/ichnos/releases), [verify it](RELEASES.md#verifying-a-release) and unpack it. Or run `make build` in a clone of this repository, with the Go version in [`go.mod`](go.mod) or a later one, which writes `bin/ichnos`. Put the program in a directory on your `PATH`.
 
 Then give it the build records of two builds, one of the base branch and one of the pull request:
 
