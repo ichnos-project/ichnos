@@ -14,9 +14,9 @@ func NewRedactor(records ...*Record) (*Redactor, error) {
 	return &Redactor{scrubber: s}, nil
 }
 
-// Text returns text without the credentials of the records and what else the
-// redaction rules take for one, and with each run of invalid UTF-8 replaced.
+// Text returns text with each run of invalid UTF-8 replaced, and without the
+// credentials of the records and what else the redaction rules take for one.
 func (r *Redactor) Text(text string) string {
 	var ignored bool
-	return validText(r.scrubber.str(text, &ignored))
+	return r.scrubber.str(validText(text), &ignored)
 }

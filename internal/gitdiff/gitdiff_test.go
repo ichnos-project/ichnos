@@ -18,6 +18,19 @@ import (
 
 const missing = "1111111111111111111111111111111111111111"
 
+// TestMain drops the variables that Git sets for a hook, because the Git commands
+// of these tests would then change the repository that the hook runs in.
+func TestMain(m *testing.M) {
+	for _, v := range os.Environ() {
+		if name, _, _ := strings.Cut(v, "="); strings.HasPrefix(name, "GIT_") {
+			if err := os.Unsetenv(name); err != nil {
+				os.Exit(1)
+			}
+		}
+	}
+	os.Exit(m.Run())
+}
+
 // repo is a Git repository in a temporary directory.
 type repo struct {
 	t   *testing.T

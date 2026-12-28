@@ -158,6 +158,7 @@ func TestAddFilesDiffer(t *testing.T) {
 		{name: "moved match and an edited one", sources: []string{"*/go.mod"}, files: append(slices.Clone(moved), edited("c/go.mod")...), want: true},
 		{name: "added match", sources: []string{"*/go.mod"}, files: moved[1:], want: true},
 		{name: "removed match", sources: []string{"*/go.mod"}, files: moved[:1], want: true},
+		{name: "moved match that is named like the wildcard", sources: []string{"*/*"}, files: []File{{Path: "a/*", Kind: FileRemoved}, {Path: "b/*", Kind: FileAdded}}},
 		{name: "renamed match", sources: []string{"*/go.*"}, files: moved, want: true},
 		{name: "added match and another ignored", sources: []string{"*/go.mod"}, ignored: []string{"a"}, files: moved[1:]},
 		{

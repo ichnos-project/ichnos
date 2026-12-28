@@ -11,9 +11,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ichnos-project/ichnos/internal/collect"
 	"github.com/ichnos-project/ichnos/pkg/report"
 	"github.com/ichnos-project/ichnos/pkg/snapshot"
 )
+
+// TestMain drops the variables that Git sets for a hook, because the Git commands
+// of these tests would then change the repository that the hook runs in.
+func TestMain(m *testing.M) {
+	for _, v := range os.Environ() {
+		if name, _, _ := strings.Cut(v, "="); strings.HasPrefix(name, "GIT_") {
+			if err := os.Unsetenv(name); err != nil {
+				os.Exit(1)
+			}
+		}
+	}
+	os.Exit(m.Run())
+}
 
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
@@ -181,6 +195,19 @@ func TestCompareRepoErrors(t *testing.T) {
 		if exitCode(err) != tt.code || !errors.As(err, &exit) || exit.Hint == "" || out.Len() != 0 {
 			t.Errorf("%s: compare --repo error = %v, code %d, stdout %q, want code %d, a hint and no output", tt.name, err, exitCode(err), &out, tt.code)
 		}
+	}
+}
+
+// TestCompareRepoTooManyCredentials checks two records that are each within the
+// limit on known credentials, and together over it.
+func TestCompareRepoTooManyCredentials(t *testing.T) {
+	err := redactorError(&collect.LimitError{})
+	var exit *ExitError
+	if !errors.As(err, &exit) || exit.Code != ExitNoInput || exit.Hint == "" {
+		t.Errorf("redactorError(LimitError) = %+v, want code %d and a hint", err, ExitNoInput)
+	}
+	if err := redactorError(errors.ErrUnsupported); exitCode(err) != ExitInternal {
+		t.Errorf("redactorError() of another error has code %d, want %d", exitCode(err), ExitInternal)
 	}
 }
 

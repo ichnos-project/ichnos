@@ -23,4 +23,11 @@ func TestRedactor(t *testing.T) {
 			t.Errorf("Text(%q) = %q, want %q", in, got, want)
 		}
 	}
+	// The replacement of invalid UTF-8 can complete a credential.
+	if r, err = NewRedactor(recordWith("ab\ufffdcdefgh")); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Text("x/ab\xffcdefgh"); got != "x/***" {
+		t.Errorf("Text() of a credential with invalid UTF-8 = %q, want it redacted", got)
+	}
 }

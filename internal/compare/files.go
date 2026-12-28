@@ -154,7 +154,10 @@ const wildcards = "*?["
 // the only match and has the last element of the source (Checksum in
 // cache/contenthash/checksum.go at v0.34.0).
 func mayOnlyMove(source string, files []sentFile, sameIgnore bool) bool {
-	if strings.ContainsAny(path.Base(source), wildcards) {
+	last := path.Base(source)
+	if strings.ContainsAny(last, wildcards) && !slices.ContainsFunc(files, func(f sentFile) bool {
+		return slices.Contains(strings.Split(f.path, "/"), last)
+	}) {
 		return false
 	}
 	added, removed := !sameIgnore, !sameIgnore

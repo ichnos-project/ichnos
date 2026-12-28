@@ -170,10 +170,18 @@ func addFiles(ctx context.Context, repo string, base, pr build, result *compare.
 	}
 	redactor, err := collect.NewRedactor(base.record, pr.record)
 	if err != nil {
-		return &ExitError{Code: ExitInternal, Err: err}
+		return redactorError(err)
 	}
 	compare.AddFiles(base.snapshot, pr.snapshot, result, files, redactor.Text)
 	return nil
+}
+
+func redactorError(err error) error {
+	err = fmt.Errorf("collecting the credentials of both builds: %w", err)
+	if _, tooLarge := errors.AsType[*collect.LimitError](err); tooLarge {
+		return &ExitError{Code: ExitNoInput, Err: err, Hint: "Leave out --repo to compare the builds without naming changed files."}
+	}
+	return &ExitError{Code: ExitInternal, Err: err}
 }
 
 // noDiff returns why the commits of two builds cannot show what they copied, or
