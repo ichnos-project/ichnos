@@ -67,6 +67,7 @@ A date is when the decision was made or first written down. To change a decision
 | 2026-12-25 | The JSON report lists every miss, and links each one that follows from another to the first. What a person reads still folds them | A tool that reads the JSON can count and time every miss | Folding them in the JSON too |
 | 2026-12-25 | An `unknown` cause comes with the causes that are left | Two build records do not hold what a copied file contained, so `ichnos compare` often cannot decide | A bare `unknown`, or a guess |
 | 2026-12-25 | Name a cause only when the two records rule out every other one. Otherwise the cause is `unknown`, and the changes found are still listed | A wrong cause sends people after the wrong fix, and costs more trust than `unknown` | Naming the likeliest cause |
+| 2026-12-27 | Start the deprecation policy for fields and flags with v1.0 | Until then a minor release may break a format, and the two rules contradicted each other | Deprecating fields before v1.0 too |
 | 2026-12-27 | Keep the value of `GPG_KEY` and `GPG_KEYS` when it is nothing but public key fingerprints in upper case | The official Python and PHP images set them, so every `RUN` step on those images was withheld and its miss `unknown` | Withholding every name that looks like a credential |
 
 ### Project

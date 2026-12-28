@@ -60,9 +60,17 @@ func compared(platforms ...report.Platform) *report.Report {
 	return &report.Report{
 		SchemaVersion: report.SchemaVersion, Status: report.StatusCompared,
 		BaseProvenance: snapshot.ProvenanceRead, PRProvenance: snapshot.ProvenanceRead,
-		Cache:     report.Cache{State: report.CacheUsed, Imports: []snapshot.CacheType{snapshot.CacheGHA}, NoCacheStages: []string{}},
-		Platforms: platforms, NotCompared: []string{},
+		Cache:     report.Cache{State: report.CacheUsed, Imports: imports(snapshot.CacheGHA), NoCacheStages: []string{}},
+		Platforms: platforms, NotCompared: []report.NotCompared{},
 	}
+}
+
+func imports(types ...snapshot.CacheType) []report.CacheImport {
+	var out []report.CacheImport
+	for _, t := range types {
+		out = append(out, report.CacheImport{Type: t})
+	}
+	return out
 }
 
 func notCompared(status report.Status, base, pr snapshot.ProvenanceState) *report.Report {
@@ -87,12 +95,12 @@ func goldenReports() map[string]*report.Report {
 	change := func(kind report.ChangeKind, name string, s report.Step) *report.Report {
 		return one(changed(miss(build, report.CauseInputChanged, 41_300), report.Change{Kind: kind, Name: name, Step: s}))
 	}
-	noImport := report.Cache{State: report.CacheNoImport, Imports: []snapshot.CacheType{}, NoCacheStages: []string{}}
+	noImport := report.Cache{State: report.CacheNoImport, Imports: []report.CacheImport{}, NoCacheStages: []string{}}
 	allFailed := report.Cache{
-		State: report.CacheAllFailed, Imports: []snapshot.CacheType{snapshot.CacheGHA, snapshot.CacheRegistry},
+		State: report.CacheAllFailed, Imports: imports(snapshot.CacheGHA, snapshot.CacheRegistry),
 		FailedImports: 2, NoCacheStages: []string{}, ImportMillis: 850,
 	}
-	filtered := report.Cache{State: report.CacheUsed, Imports: []snapshot.CacheType{}, NoCacheStages: []string{"builder", "test"}}
+	filtered := report.Cache{State: report.CacheUsed, Imports: []report.CacheImport{}, NoCacheStages: []string{"builder", "test"}}
 
 	reports := map[string]*report.Report{
 		"no-misses":                compared(platformOf(amd64, 9)),
@@ -105,7 +113,7 @@ func goldenReports() map[string]*report.Report {
 		"status-fingerprints":      notCompared(report.StatusFingerprintVersions, snapshot.ProvenanceRead, snapshot.ProvenanceRead),
 		"compared-no-platforms":    compared(),
 
-		"cause-no-cache":  withCache(one(miss(deps, report.CauseNoCache, 900)), report.Cache{State: report.CacheNoImport, Imports: []snapshot.CacheType{}, NoCache: true, NoCacheStages: []string{}}),
+		"cause-no-cache":  withCache(one(miss(deps, report.CauseNoCache, 900)), report.Cache{State: report.CacheNoImport, Imports: []report.CacheImport{}, NoCache: true, NoCacheStages: []string{}}),
 		"cause-evicted":   one(miss(build, report.CauseEvicted, 41_300)),
 		"cause-no-import": withCache(compared(platformOf(amd64, 0, miss(deps, report.CauseNoCacheImport, 900))), noImport),
 		"cause-import-failed": withCache(compared(platformOf(amd64, 0, miss(deps, report.CauseCacheImportFailed, 900))),
@@ -113,7 +121,7 @@ func goldenReports() map[string]*report.Report {
 		"cause-cache-not-used":   compared(platformOf(amd64, 0, miss(deps, report.CauseCacheNotUsed, 900))),
 		"cause-incomplete-cache": one(miss(build, report.CauseIncompleteCache, 41_300)),
 		"cause-incomplete-cache-no-import": withCache(one(miss(build, report.CauseIncompleteCache, 41_300)),
-			report.Cache{State: report.CacheUsed, Imports: []snapshot.CacheType{}, NoCacheStages: []string{}}),
+			report.Cache{State: report.CacheUsed, Imports: []report.CacheImport{}, NoCacheStages: []string{}}),
 		"cause-earlier-miss-without-one": compared(platformOf(amd64, 3,
 			follows(miss(build, report.CauseEarlierMiss, 0), 7))),
 		"cause-unknown-value": one(miss(build, "later-cause", 0)),
@@ -132,16 +140,16 @@ func goldenReports() map[string]*report.Report {
 
 		"unknown-source-content": one(possible(miss(src, report.CauseUnknown, 120), report.PossibleSourceContent, report.PossibleIncompleteCache)),
 		"unknown-incomplete-cache-no-import": withCache(one(possible(miss(src, report.CauseUnknown, 120), report.PossibleIncompleteCache)),
-			report.Cache{State: report.CacheUsed, Imports: []snapshot.CacheType{}, NoCacheStages: []string{}}),
+			report.Cache{State: report.CacheUsed, Imports: []report.CacheImport{}, NoCacheStages: []string{}}),
 		"unknown-incomplete-cache-import-failed": withCache(compared(platformOf(amd64, 0, possible(miss(src, report.CauseUnknown, 120), report.PossibleIncompleteCache))), allFailed),
 		"unknown-incomplete-cache-import-failed-with-hits": withCache(one(possible(miss(src, report.CauseUnknown, 120), report.PossibleIncompleteCache)),
-			report.Cache{State: report.CacheUsed, Imports: []snapshot.CacheType{snapshot.CacheGHA}, FailedImports: 1, NoCacheStages: []string{}}),
+			report.Cache{State: report.CacheUsed, Imports: imports(snapshot.CacheGHA), FailedImports: 1, NoCacheStages: []string{}}),
 		"cause-incomplete-cache-no-cache": withCache(one(miss(line(2, "WORKDIR /a"), report.CauseIncompleteCache, 10)),
-			report.Cache{State: report.CacheUsed, Imports: []snapshot.CacheType{snapshot.CacheGHA}, NoCache: true, NoCacheStages: []string{}}),
+			report.Cache{State: report.CacheUsed, Imports: imports(snapshot.CacheGHA), NoCache: true, NoCacheStages: []string{}}),
 		"unknown-no-cache": withCache(compared(platformOf(amd64, 0, possible(miss(from, report.CauseUnknown, 120), report.PossibleNoCache, report.PossibleIncompleteCache))),
-			report.Cache{State: report.CacheNotUsed, Imports: []snapshot.CacheType{snapshot.CacheGHA}, NoCache: true, NoCacheStages: []string{}}),
+			report.Cache{State: report.CacheNotUsed, Imports: imports(snapshot.CacheGHA), NoCache: true, NoCacheStages: []string{}}),
 		"unknown-incomplete-cache-not-used": withCache(compared(platformOf(amd64, 0, possible(miss(src, report.CauseUnknown, 120), report.PossibleIncompleteCache))),
-			report.Cache{State: report.CacheNotUsed, Imports: []snapshot.CacheType{snapshot.CacheGHA}, NoCacheStages: []string{}}),
+			report.Cache{State: report.CacheNotUsed, Imports: imports(snapshot.CacheGHA), NoCacheStages: []string{}}),
 		"unknown-ignore-patterns": one(possible(miss(src, report.CauseUnknown, 120), report.PossibleIgnorePatterns)),
 		"unknown-remote-source":   one(possible(miss(src, report.CauseUnknown, 120), report.PossibleRemoteSource)),
 		"unknown-no-cache-filter": withCache(one(possible(miss(src, report.CauseUnknown, 120), report.PossibleNoCacheFilter)), filtered),
@@ -165,8 +173,22 @@ func goldenReports() map[string]*report.Report {
 	}
 
 	noCommon := notCompared(report.StatusNoCommonPlatform, snapshot.ProvenanceRead, snapshot.ProvenanceRead)
-	noCommon.NotCompared = []string{amd64, "linux/arm64"}
+	noCommon.NotCompared = []report.NotCompared{{Platform: amd64, Reason: report.ReasonOnlyInPR}, {Platform: "linux/arm64", Reason: report.ReasonOnlyInBase}}
 	reports["status-no-common-platform"] = noCommon
+
+	withheld := notCompared(report.StatusNoCommonPlatform, snapshot.ProvenanceRead, snapshot.ProvenanceRead)
+	withheld.NotCompared = []report.NotCompared{{Platform: "linux/***", Reason: report.ReasonNameWithheld}, {Platform: amd64, Reason: report.ReasonNameWithheld}}
+	reports["status-no-common-platform-withheld"] = withheld
+
+	everyReason := compared(platformOf(amd64, 9))
+	everyReason.NotCompared = []report.NotCompared{
+		{Platform: "linux/***", Reason: report.ReasonNameWithheld},
+		{Platform: "linux/386", Reason: report.ReasonOnlyInBase},
+		{Platform: "linux/arm64", Reason: report.ReasonOnlyInPR},
+		{Platform: "linux/ppc64le", Reason: "later-reason"},
+		{Platform: "linux/s390x", Reason: report.ReasonOnlyInBase},
+	}
+	reports["platforms-not-compared"] = everyReason
 
 	full := compared(
 		platformOf(amd64, 2,
@@ -179,8 +201,8 @@ func goldenReports() map[string]*report.Report {
 		),
 		platformOf("linux/arm64", 7),
 	)
-	full.NotCompared = []string{"linux/s390x"}
-	full.Cache.Imports = []snapshot.CacheType{snapshot.CacheGHA, snapshot.CacheRegistry}
+	full.NotCompared = []report.NotCompared{{Platform: "linux/s390x", Reason: report.ReasonOnlyInBase}}
+	full.Cache.Imports = imports(snapshot.CacheGHA, snapshot.CacheRegistry)
 	full.Cache.FailedImports, full.Cache.ImportMillis, full.Cache.ExportMillis = 1, 2_340, 61_000
 	reports["several-platforms-and-misses"] = full
 	return reports

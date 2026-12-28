@@ -28,7 +28,7 @@ func reportWithin(base, pr *snapshot.Snapshot, c *compare.Result, lim limits) *r
 		PRProvenance:   pr.Provenance,
 		Cache:          cache,
 		Platforms:      make([]report.Platform, len(c.Platforms)),
-		NotCompared:    append([]string{}, c.NotCompared...),
+		NotCompared:    append([]report.NotCompared{}, c.NotCompared...),
 	}
 	for i := range c.Platforms {
 		p := &c.Platforms[i]

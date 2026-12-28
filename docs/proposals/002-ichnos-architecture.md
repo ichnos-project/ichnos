@@ -243,7 +243,7 @@ Each finding carries the rule ID, a message, a location when known, its evidence
 
 | Contract | Version marker | Breaking change policy |
 |---|---|---|
-| Configuration | `apiVersion` `ichnos/v1alpha1`, then `v1beta1`, then `v1` | Deprecate in release N with a warning; remove no earlier than N+2 or 6 months, whichever is later. Older versions are converted to the internal type. |
+| Configuration | `apiVersion` `ichnos/v1alpha1`, then `v1beta1`, then `v1` | From v1.0, deprecate in release N with a warning; remove no earlier than N+2 or 6 months, whichever is later. Older versions are converted to the internal type. |
 | `snapshot.json` | Integer `schemaVersion` | Readers accept the current and the previous version, because baselines outlive the release that wrote them. |
 | `report.json` | Integer `schemaVersion`, and a `$schema` URL once its JSON Schema exists | The publish job accepts only versions it knows. |
 | Rule IDs | Permanent | A renamed rule keeps its old ID as an alias. |

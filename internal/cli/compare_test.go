@@ -87,6 +87,23 @@ func TestCompareLab(t *testing.T) {
 	}
 }
 
+// TestDocumentedExample checks that the example in docs/report.md is what the
+// command writes.
+func TestDocumentedExample(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/report.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, pr := labPair("two-cache-imports")
+	var out bytes.Buffer
+	if _, err := execute(t, &out, "compare", "-f", "json", base, pr); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(doc), "```json\n"+out.String()+"```\n") {
+		t.Errorf("docs/report.md does not hold the report on two-cache-imports:\n%s", out.String())
+	}
+}
+
 func TestCompareNamesTheCause(t *testing.T) {
 	base, pr := labPair("changed-build-arg")
 	var out bytes.Buffer
