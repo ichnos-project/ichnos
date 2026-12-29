@@ -6,9 +6,10 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-  <a href="ROADMAP.md"><img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-orange"></a>
+  <a href="https://github.com/ichnos-project/ichnos/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ichnos-project/ichnos"></a>
+  <a href="https://github.com/ichnos-project/ichnos/actions/workflows/lint.yml?query=branch%3Amain"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/ichnos-project/ichnos/lint.yml?branch=main&amp;label=ci"></a>
   <a href="https://www.bestpractices.dev/projects/18967"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18967/badge"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 </p>
 
 # Ichnos
