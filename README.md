@@ -33,10 +33,10 @@ Download the archive for your system from the [releases page](https://github.com
 Then give it the build records of two builds, one of the base branch and one of the pull request:
 
 ```console
-$ ichnos compare --repo . main.dockerbuild pr.dockerbuild
+$ ichnos compare main.dockerbuild pr.dockerbuild
 ```
 
-`--repo` is a clone of the repository that was built, and is optional. With it, Ichnos can [name the files](docs/report.md#changed-files) that made a `COPY` miss.
+In a clone of the repository that was built, add `--repo .` before the two records. Ichnos can then [name the files](docs/report.md#changed-files) that made a `COPY` miss.
 
 On GitHub.com, `docker/build-push-action` uploads such a record with each build by default: see [how to download it](docs/github-actions.md#compare-two-builds-by-hand). For a local build, `docker buildx history export -o pr.dockerbuild` writes the record of the last one. The report explains the first step that missed the cache, and says how many later ones missed because of it. With `-f json`, it lists every miss. When the two records do not show the cause, it says so and lists what is left to check.
 
