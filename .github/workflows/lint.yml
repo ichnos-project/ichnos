@@ -66,6 +66,8 @@ jobs:
         with:
           version: v2.15.0
           skip-cache: true
+      - name: Build for every release platform
+        run: make build-platforms
       - name: Check for known vulnerabilities
         run: make vuln
 

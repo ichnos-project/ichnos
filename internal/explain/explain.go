@@ -26,6 +26,7 @@ func reportWithin(base, pr *snapshot.Snapshot, c *compare.Result, lim limits) *r
 		Status:         c.Status,
 		BaseProvenance: base.Provenance,
 		PRProvenance:   pr.Provenance,
+		GitDiff:        c.GitDiff,
 		Cache:          cache,
 		Platforms:      make([]report.Platform, len(c.Platforms)),
 		NotCompared:    append([]report.NotCompared{}, c.NotCompared...),
@@ -230,10 +231,16 @@ func (e *explainer) mayIgnoreCache(s *snapshot.Step) bool {
 
 // contextEvidence is what differs in the build contexts that a step and those
 // before it read, which no fingerprint shows.
-type contextEvidence struct{ ignoreChanged, withheld bool }
+type contextEvidence struct {
+	ignoreChanged, withheld bool
+	// filesUnclear is true when a step reads a local build context, and Git does
+	// not show that every file which it reads there is the same.
+	filesUnclear bool
+}
 
 // contextsBefore returns that for each step of the pull request's build. It
-// leaves out what is behind a step that hit.
+// leaves out what is behind a step that hit, except changed files: an earlier
+// push can have filled the cache with them, up to that step.
 func (e *explainer) contextsBefore() []contextEvidence {
 	out := make([]contextEvidence, len(e.pr.Steps))
 	for i := range e.pr.Steps {
@@ -241,7 +248,11 @@ func (e *explainer) contextsBefore() []contextEvidence {
 			c := &e.steps[n]
 			out[i] = contextEvidence{ignoreChanged: c.IgnoreChanged, withheld: c.Withheld && !c.PartnerUnsure}
 		}
+		out[i].filesUnclear = (e.ofPR[i] == none || !e.steps[e.ofPR[i]].FilesSame) && slices.ContainsFunc(e.pr.Steps[i].Inputs, func(in int) bool {
+			return e.pr.Steps[in].SourceKind == snapshot.SourceLocal
+		})
 		for _, in := range e.pr.Steps[i].Inputs {
+			out[i].filesUnclear = out[i].filesUnclear || out[in].filesUnclear
 			if !e.hit(in) {
 				out[i].ignoreChanged = out[i].ignoreChanged || out[in].ignoreChanged
 				out[i].withheld = out[i].withheld || out[in].withheld
@@ -257,13 +268,15 @@ func (e *explainer) unproven(c *compare.Step, ev *evidence) (report.Cause, []rep
 	obeys := obeysNoCache(s)
 	changed := len(ev.changes) > 0
 	possible := []report.Possible{}
+	content := s.FromLocalContext && e.contexts[c.PR].filesUnclear || (changed || c.AncestorChanged) && e.copied[c.PR]
 	for _, p := range [...]struct {
 		left  bool
 		cause report.Possible
 	}{
 		{len(e.cache.NoCacheStages) > 0 && obeys != never, report.PossibleNoCacheFilter},
 		{e.contexts[c.PR].ignoreChanged, report.PossibleIgnorePatterns},
-		{s.FromLocalContext || (changed || c.AncestorChanged) && e.copied[c.PR], report.PossibleSourceContent},
+		{content, report.PossibleSourceContent},
+		{s.FromLocalContext && !content, report.PossibleGeneratedFile},
 		{e.remote[c.PR] || ev.remote, report.PossibleRemoteSource},
 		{c.Withheld || ev.withheld || e.contexts[c.PR].withheld, report.PossibleWithheldInput},
 		{ev.notExamined, report.PossibleNotExamined},

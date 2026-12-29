@@ -170,7 +170,13 @@ type known struct {
 	maybe []bool
 	// withheld is true when something withheld is why.
 	withheld []bool
+	// like is the only step of the base build with the same definition, or none, or
+	// several.
+	like []int
 }
+
+// several stands for more than one step.
+const several = -2
 
 func knownSteps(base, pr *snapshot.Platform) known {
 	baseEnvs, prEnvs := hashEnvironments(base, pr)
@@ -190,6 +196,7 @@ func knownSteps(base, pr *snapshot.Platform) known {
 	}
 	owns, shapes := map[ownAt]alike{}, map[snapshot.Fingerprint]alike{}
 	full := map[snapshot.Fingerprint]bool{}
+	like := map[snapshot.Fingerprint]int{}
 	lines := baseLines{}
 	for i := range base.Steps {
 		s := &base.Steps[i]
@@ -204,6 +211,11 @@ func knownSteps(base, pr *snapshot.Platform) known {
 			lines.add(s, command, place{shape: b.outside[i], depth: b.depth[i], open: true})
 		}
 		full[b.full[i]] = true
+		if _, ok := like[b.own[i]]; ok {
+			like[b.own[i]] = several
+		} else {
+			like[b.own[i]] = i
+		}
 		g, ok := shapes[b.shape[i]]
 		if !ok {
 			g.identified = b.identified[i]
@@ -212,8 +224,11 @@ func knownSteps(base, pr *snapshot.Platform) known {
 		shapes[b.shape[i]] = g
 	}
 
-	out := known{maybe: make([]bool, len(pr.Steps)), withheld: make([]bool, len(pr.Steps))}
+	out := known{maybe: make([]bool, len(pr.Steps)), withheld: make([]bool, len(pr.Steps)), like: slices.Repeat([]int{none}, len(pr.Steps))}
 	for i := range pr.Steps {
+		if n, ok := like[p.own[i]]; ok {
+			out.like[i] = n
+		}
 		s := &pr.Steps[i]
 		command := runCommand(s)
 		held := !p.openInputs[i] && lines.mayHold(s, command, place{shape: p.place[i]})

@@ -2,10 +2,14 @@
 # Checks that a pull request title is a Conventional Commits header, because
 # the squash merge turns it into the commit message on main.
 #
-# Usage: hack/check-pr-title.sh TITLE
+# Usage: hack/check-pr-title.sh TITLE [AUTHOR]
+#
+# AUTHOR is the GitHub login of the author. The length limit does not apply to
+# Dependabot, which has no setting for the length of its titles.
 set -euo pipefail
 
-title=${1?usage: hack/check-pr-title.sh TITLE}
+title=${1?usage: hack/check-pr-title.sh TITLE [AUTHOR]}
+author=${2-}
 types='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
 pattern="^($types)(\([a-z0-9][a-z0-9-]*\))?!?: [a-z0-9](.*[^.[:space:]])?$"
 
@@ -14,7 +18,7 @@ if [[ ! $title =~ $pattern ]]; then
   exit 1
 fi
 
-if ((${#title} > 72)); then
+if [[ $author != "dependabot[bot]" ]] && ((${#title} > 72)); then
   echo "The title is ${#title} characters long. The limit is 72." >&2
   exit 1
 fi

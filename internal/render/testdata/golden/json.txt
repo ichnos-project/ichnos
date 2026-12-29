@@ -4,6 +4,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -48,6 +49,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -92,6 +94,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -136,6 +139,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "all-imports-failed",
     "imports": [
@@ -183,6 +187,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -227,6 +232,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -271,6 +277,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [],
@@ -311,6 +318,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "no-import",
     "imports": [],
@@ -351,6 +359,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "no-import",
     "imports": [],
@@ -391,6 +400,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -435,6 +445,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -490,6 +501,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -545,6 +557,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -595,12 +608,70 @@
   ],
   "notCompared": []
 }
+== change-file ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "not-requested",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "RUN go build ./...",
+            "lines": {
+              "start": 6,
+              "end": 6
+            }
+          },
+          "cause": "input-changed",
+          "follows": -1,
+          "changes": [
+            {
+              "kind": "file",
+              "name": "src/main.go",
+              "step": {
+                "text": "COPY . .",
+                "lines": {
+                  "start": 5,
+                  "end": 5
+                }
+              }
+            }
+          ],
+          "omittedChanges": 0,
+          "possible": [],
+          "millis": 41300
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
 == change-instruction ==
 {
   "schemaVersion": 1,
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -656,6 +727,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -711,6 +783,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -755,6 +828,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -810,6 +884,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -865,6 +940,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -920,6 +996,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -975,6 +1052,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1097,6 +1175,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1155,6 +1234,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1277,6 +1357,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1333,6 +1414,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1349,12 +1431,445 @@
   "platforms": [],
   "notCompared": []
 }
+== git-diff-base-dirty ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "base-dirty",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== git-diff-base-no-commit ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "base-no-commit",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== git-diff-base-not-found ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "base-not-found",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== git-diff-compared ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "compared",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== git-diff-later-value ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "later-value",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== git-diff-pr-dirty ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "pr-dirty",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== git-diff-pr-no-commit ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "pr-no-commit",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== git-diff-pr-not-found ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "pr-not-found",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
+== git-diff-too-large ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "too-large",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "source-content",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
 == no-hits-or-misses ==
 {
   "schemaVersion": 1,
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1383,6 +1898,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1411,6 +1927,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1460,6 +1977,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1603,6 +2121,7 @@
   "status": "base-no-steps",
   "baseProvenance": "missing",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1625,6 +2144,7 @@
   "status": "base-no-steps",
   "baseProvenance": "no-steps",
   "prProvenance": "missing",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1647,6 +2167,7 @@
   "status": "fingerprint-versions-differ",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1669,6 +2190,7 @@
   "status": "no-common-platform",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1700,6 +2222,7 @@
   "status": "no-common-platform",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1731,6 +2254,7 @@
   "status": "pr-no-steps",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1753,6 +2277,7 @@
   "status": "pr-no-steps",
   "baseProvenance": "read",
   "prProvenance": "unsupported",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1775,6 +2300,7 @@
   "status": "later-status",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1797,6 +2323,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1853,6 +2380,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1925,6 +2453,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -1965,12 +2494,61 @@
   ],
   "notCompared": []
 }
+== unknown-generated-file ==
+{
+  "schemaVersion": 1,
+  "status": "compared",
+  "baseProvenance": "read",
+  "prProvenance": "read",
+  "gitDiff": "not-requested",
+  "cache": {
+    "state": "used",
+    "imports": [
+      {
+        "type": "gha"
+      }
+    ],
+    "failedImports": 0,
+    "noCache": false,
+    "noCacheStages": [],
+    "importMillis": 0,
+    "exportMillis": 0
+  },
+  "platforms": [
+    {
+      "platform": "linux/amd64",
+      "hits": 3,
+      "misses": [
+        {
+          "step": {
+            "text": "COPY . .",
+            "lines": {
+              "start": 5,
+              "end": 5
+            }
+          },
+          "cause": "unknown",
+          "follows": -1,
+          "changes": [],
+          "omittedChanges": 0,
+          "possible": [
+            "generated-file",
+            "incomplete-cache"
+          ],
+          "millis": 120
+        }
+      ]
+    }
+  ],
+  "notCompared": []
+}
 == unknown-ignore-patterns ==
 {
   "schemaVersion": 1,
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -2017,6 +2595,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "all-imports-failed",
     "imports": [
@@ -2066,6 +2645,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -2112,6 +2692,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [],
@@ -2154,6 +2735,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "not-used",
     "imports": [
@@ -2200,6 +2782,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "not-used",
     "imports": [
@@ -2247,6 +2830,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [],
@@ -2292,6 +2876,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -2336,6 +2921,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -2393,6 +2979,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -2448,6 +3035,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -2494,6 +3082,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -2541,6 +3130,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -2587,6 +3177,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -2645,6 +3236,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -2769,6 +3361,7 @@
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [

@@ -48,7 +48,7 @@ func BuildsWithin(base, pr *snapshot.Snapshot, lim Limits) *Result {
 // pairPlatforms says whether two builds can be compared, and pairs their
 // platforms, without their Steps.
 func pairPlatforms(base, pr *snapshot.Snapshot) *Result {
-	r := &Result{Status: report.StatusCompared, Platforms: []Platform{}, NotCompared: []report.NotCompared{}}
+	r := &Result{Status: report.StatusCompared, GitDiff: report.GitDiffNotRequested, Platforms: []Platform{}, NotCompared: []report.NotCompared{}}
 	inBase, baseWithheld := withSteps(base)
 	inPR, prWithheld := withSteps(pr)
 	switch {

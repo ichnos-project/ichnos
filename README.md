@@ -13,7 +13,7 @@
 
 # Ichnos
 
-Ichnos is a command-line tool that explains why a container build missed its cache. It compares a pull request's BuildKit build with a build of its base branch, finds the first step that missed the cache, and names what changed when the build records show it: the instruction, an environment variable or the base image. It also reports how long the steps that missed ran. Naming the changed files, checking the cache setup and a CI integration are planned.
+Ichnos is a command-line tool that explains why a container build missed its cache. It compares a pull request's BuildKit build with a build of its base branch, finds the first step that missed the cache, and names what changed when the build records show it: the instruction, an environment variable or the base image. Given a clone of the repository, it also names the changed files. It also reports how long the steps that missed ran. Checking the cache setup and a CI integration are planned.
 
 > [!IMPORTANT]
 > Ichnos is in early development. Until v1.0, a minor release can change its flags and formats. See the [roadmap](ROADMAP.md).
@@ -21,8 +21,8 @@ Ichnos is a command-line tool that explains why a container build missed its cac
 ## Why Ichnos?
 
 - Docker's build summary and hosted builders report cache hit rates and timings, but not why a step missed the cache. Build systems such as Gradle Develocity and BuildBuddy explain cache misses by comparing two builds; Ichnos brings that to container builds.
-- Ichnos will use the pull request's diff to name the changed files behind a `COPY` miss, after `.dockerignore` for a local build context. BuildKit applies no `.dockerignore` to a Git context.
-- Every explanation rests on evidence in the build records. Confidence levels are planned. When the evidence is not enough, Ichnos reports "unknown" rather than guessing.
+- With `--repo`, Ichnos uses the Git diff between the two built commits to name the changed files behind a `COPY` miss, after `.dockerignore` for a local build context. BuildKit applies no `.dockerignore` to a Git context.
+- Every explanation rests on evidence in the build records or in Git. Confidence levels are planned. When the evidence is not enough, Ichnos reports "unknown" rather than guessing.
 - Ichnos needs no changes to your build. It reads the build records BuildKit already keeps, which `docker/build-push-action` uploads by default.
 - The planned CI integration is safe on pull requests from forks: the job that comments never runs pull request code, and the jobs that run pull request code never get a write token.
 
@@ -33,8 +33,10 @@ Download the archive for your system from the [releases page](https://github.com
 Then give it the build records of two builds, one of the base branch and one of the pull request:
 
 ```console
-$ ichnos compare main.dockerbuild pr.dockerbuild
+$ ichnos compare --repo . main.dockerbuild pr.dockerbuild
 ```
+
+`--repo` is a clone of the repository that was built, and is optional. With it, Ichnos can [name the files](docs/report.md#changed-files) that made a `COPY` miss.
 
 On GitHub.com, `docker/build-push-action` uploads such a record with each build by default: see [how to download it](docs/github-actions.md#compare-two-builds-by-hand). For a local build, `docker buildx history export -o pr.dockerbuild` writes the record of the last one. The report explains the first step that missed the cache, and says how many later ones missed because of it. With `-f json`, it lists every miss. When the two records do not show the cause, it says so and lists what is left to check.
 
@@ -65,7 +67,7 @@ An example of the planned pull request comment:
 
 ## Roadmap
 
-The [roadmap](ROADMAP.md) lists the planned releases, from an offline compare in v0.1 to stable configuration and report schemas in v1.0. Changes are recorded in the [changelog](CHANGELOG.md), and the release process is described in [RELEASES.md](RELEASES.md).
+The [roadmap](ROADMAP.md) lists the planned releases, from an offline compare in v0.1 to stable configuration and report schemas in v1.0. The changes in each version are in its [release notes](https://github.com/ichnos-project/ichnos/releases), and the release process is described in [RELEASES.md](RELEASES.md).
 
 ## Community
 

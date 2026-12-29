@@ -1,0 +1,75 @@
+version: 2
+
+project_name: ichnos
+
+builds:
+  - main: ./cmd/ichnos
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    # Go embeds the version and commit from the tag. GoReleaser's default flags
+    # also embed the build time, which would make two builds differ.
+    ldflags:
+      - -s -w
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    builds_info:
+      owner: root
+      group: root
+      mtime: "{{ .CommitDate }}"
+    files:
+      - src: LICENSE
+        info: &file-info
+          owner: root
+          group: root
+          mode: 0644
+          mtime: "{{ .CommitDate }}"
+      - src: README.md
+        info: *file-info
+      - src: THIRD_PARTY_LICENSES.md
+        info: *file-info
+
+sboms:
+  # The default arguments also look modules up on the network.
+  - args: ["$artifact", "--output", "spdx-json=$document"]
+
+checksum:
+  name_template: checksums.txt
+
+signs:
+  - artifacts: checksum
+    cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: [sign-blob, --yes, "--bundle=${signature}", "${artifact}"]
+
+changelog:
+  format: "{{ .Message }}"
+  groups:
+    - title: Breaking changes
+      regexp: '^[a-z]+(\(.+\))?!:'
+      order: 0
+    - title: Features
+      regexp: '^feat(\(.+\))?:'
+      order: 1
+    - title: Bug fixes
+      regexp: '^fix(\(.+\))?:'
+      order: 2
+    - title: Other changes
+      order: 3
+
+release:
+  # The release workflow publishes the draft once every asset is attached and
+  # attested, because a published release is immutable.
+  draft: true
+  replace_existing_draft: true
+  prerelease: auto
+  preflight:
+    fail_on_error: true

@@ -5,8 +5,9 @@
 // API is unstable until Ichnos v1.0.
 //
 // Step.Text, Platform.Platform, NotCompared.Platform, Cache.NoCacheStages and
-// Change.Name come from the build records, which the author of a pull request
-// controls. A renderer must escape each of them for where it writes them.
+// Change.Name come from the build records or the repository, which the author of
+// a pull request controls. A renderer must escape each of them for where it
+// writes them.
 //
 // Nothing reads a stored report yet, and decoding an untrusted one with
 // encoding/json is not safe: it checks no version, enum value or list length.
@@ -30,7 +31,9 @@ type Report struct {
 	// for StatusBaseNoSteps and StatusPRNoSteps.
 	BaseProvenance snapshot.ProvenanceState `json:"baseProvenance"`
 	PRProvenance   snapshot.ProvenanceState `json:"prProvenance"`
-	Cache          Cache                    `json:"cache"`
+	// GitDiff says whether the report could name changed files.
+	GitDiff GitDiff `json:"gitDiff"`
+	Cache   Cache   `json:"cache"`
 	// Platforms are the platforms that both builds have, sorted by platform.
 	Platforms []Platform `json:"platforms"`
 	// NotCompared are the platforms that could not be paired, sorted by platform.
@@ -77,6 +80,32 @@ const (
 	// StatusNoCommonPlatform means that no platform could be paired.
 	// Report.NotCompared says why.
 	StatusNoCommonPlatform Status = "no-common-platform"
+)
+
+// GitDiff says whether the commits of the two builds were compared, and if not,
+// why. Unless it is GitDiffCompared, the absence of a ChangeFile says nothing.
+type GitDiff string
+
+// The outcomes of asking for the files that changed between the two commits.
+const (
+	GitDiffCompared GitDiff = "compared"
+	// GitDiffNotRequested means that no repository was given.
+	GitDiffNotRequested GitDiff = "not-requested"
+	// GitDiffBaseNoCommit and GitDiffPRNoCommit mean that the record of the base
+	// build, or of the pull request's, names no commit. In each pair of outcomes,
+	// that of the base build comes first when both apply.
+	GitDiffBaseNoCommit GitDiff = "base-no-commit"
+	GitDiffPRNoCommit   GitDiff = "pr-no-commit"
+	// GitDiffBaseDirty and GitDiffPRDirty mean that a build had changes that were
+	// not committed, so its commit does not say what it copied.
+	GitDiffBaseDirty GitDiff = "base-dirty"
+	GitDiffPRDirty   GitDiff = "pr-dirty"
+	// GitDiffBaseNotFound and GitDiffPRNotFound mean that the repository does not
+	// hold a commit, as a shallow clone may not.
+	GitDiffBaseNotFound GitDiff = "base-not-found"
+	GitDiffPRNotFound   GitDiff = "pr-not-found"
+	// GitDiffTooLarge means that too many files differ, or that Git took too long.
+	GitDiffTooLarge GitDiff = "too-large"
 )
 
 // Cache says whether the pull request's build received a cache.
@@ -140,7 +169,7 @@ type Miss struct {
 	// descends from, in Dockerfile order, when Cause is CauseEarlierMiss, and -1
 	// otherwise.
 	Follows int `json:"follows"`
-	// Changes are the changes that the records show, those that explain the
+	// Changes are the changes that Ichnos found, those that explain the
 	// miss first. With CauseInputChanged at least one of them is certain to
 	// make the step miss. With any other cause they only say what differs: a
 	// step whose cause is CauseEarlierMiss lists its own.
@@ -202,7 +231,8 @@ const (
 // Change is one input that differs between the two builds.
 type Change struct {
 	Kind ChangeKind `json:"kind"`
-	// Name is the variable's name for ChangeEnvironment, and empty otherwise.
+	// Name is the variable's name for ChangeEnvironment, the path from the root of
+	// the repository for ChangeFile, and empty otherwise.
 	Name string `json:"name,omitempty"`
 	// Step is the step that changed: the one that missed, or one before it. It
 	// is a step of the base build for ChangeRemoved, and of the pull request's
@@ -230,6 +260,9 @@ const (
 	// is not one, because it does not show that a file that the step reads
 	// changed.
 	ChangeRemoteSource ChangeKind = "remote-source"
+	// ChangeFile is a file that differs between the commits of the two builds, and
+	// that the step copies or mounts from a local build context.
+	ChangeFile ChangeKind = "file"
 	// ChangeOther is another field of the step, such as its user or a mount. A
 	// snapshot does not say which.
 	ChangeOther ChangeKind = "other-field"
@@ -243,6 +276,10 @@ const (
 	// PossibleSourceContent is a file that the step, or a step before it, copies
 	// or mounts, or another path in what it reads.
 	PossibleSourceContent Possible = "source-content"
+	// PossibleGeneratedFile stands for PossibleSourceContent when Git shows no
+	// change at the paths that are copied or mounted. What Git does not show there
+	// may have changed, as a generated file or what a link leads to.
+	PossibleGeneratedFile Possible = "generated-file"
 	// PossibleIgnorePatterns is a .dockerignore file, which did change. It may
 	// belong to what a step before this one copies.
 	PossibleIgnorePatterns Possible = "ignore-patterns"

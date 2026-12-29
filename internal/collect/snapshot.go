@@ -381,9 +381,11 @@ func (b *platformBuilder) platform(ctx context.Context, rb redactedBuild) (snaps
 				continue
 			}
 			// The Paths fingerprint covers a path that is left out here.
-			if path, ok := sourcePath(c.src); ok {
+			path, ok := sourcePath(c.src)
+			if ok {
 				step.Sources = append(step.Sources, snapshot.Source{Context: ctxIndex, Path: path})
 			}
+			step.SourcesPartial = step.SourcesPartial || c.filtered || !ok
 		}
 		p.Steps[i] = step
 	}

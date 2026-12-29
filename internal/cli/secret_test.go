@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path"
@@ -18,13 +19,11 @@ import (
 )
 
 // plant returns a copy of a build record in which every blob holds planted in
-// place of old, a text of the same length. Each blob is named by its digest, so
-// it renames the blobs that change and updates what refers to them.
+// place of old. Each blob is named by its digest, so it renames the blobs that
+// change and updates what refers to them. A planted text of another length suits
+// only a text that JSON blobs alone hold: the others store lengths.
 func plant(t *testing.T, record, old, planted string) []byte {
 	t.Helper()
-	if len(old) != len(planted) {
-		t.Fatalf("%q and %q differ in length", old, planted)
-	}
 	f, err := os.Open(filepath.Clean(record))
 	if err != nil {
 		t.Fatal(err)
@@ -76,8 +75,10 @@ func plant(t *testing.T, record, old, planted string) []byte {
 				continue
 			}
 			renamed = true
-			h.Name = path.Join(path.Dir(h.Name), digest)
+			h.Name, h.Size = path.Join(path.Dir(h.Name), digest), int64(len(files[i]))
+			size := regexp.MustCompile(`(` + name + `",\s*"size":\s*)\d+`)
 			for j := range files {
+				files[j] = size.ReplaceAll(files[j], fmt.Appendf(nil, "${1}%d", h.Size))
 				files[j] = bytes.ReplaceAll(files[j], []byte(name), []byte(digest))
 			}
 		}

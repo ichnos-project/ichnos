@@ -17,6 +17,7 @@ This is the whole report on two recorded builds, [`two-cache-imports`](../testda
   "status": "compared",
   "baseProvenance": "read",
   "prProvenance": "read",
+  "gitDiff": "not-requested",
   "cache": {
     "state": "used",
     "imports": [
@@ -79,7 +80,7 @@ Unless a signal ends it, `ichnos compare` exits with one of these codes:
 |---|---|---|
 | 0 | The builds were compared, whatever missed the cache. | A report with the status `compared`. With `--help`, the help text. |
 | 2 | An argument or a flag is wrong. | Empty. |
-| 3 | A record cannot be read, or the builds cannot be compared. | Empty when a record cannot be read. When the builds cannot be compared, a valid report whose `status` says why. |
+| 3 | A record or the repository of `--repo` cannot be read, or the builds cannot be compared. | Empty when a record or the repository cannot be read. When the builds cannot be compared, a valid report whose `status` says why. |
 | 4 | Any other failure, or the run was interrupted. | Do not use it: it can be empty or cut short. |
 
 ## Fields
@@ -91,10 +92,11 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | `schemaVersion` | The version of this format, 1. |
 | `status` | `compared`, or why the builds could not be compared. Check it first: only with `compared` does an empty `misses` mean that nothing missed. |
 | `baseProvenance`, `prProvenance` | Whether each record's provenance, which holds the step definitions, was read: `read`, or `missing`, `unsupported` or `no-steps`, as in a [snapshot](snapshot.md#contents). |
+| `gitDiff` | Whether Ichnos compared the commits of the two builds, which `--repo` asks for, and if not, why. Only with `compared` does the absence of a `file` change say anything about the copied files. When both builds have the same problem, it names that of the base build. |
 | `cache` | Whether the pull request's build received a cache: its `state`, its `imports[]`, each with its `type` (`local`, `registry`, `gha`, `s3`, `azblob` or `unknown`), how many failed (`failedImports`), whether the build was asked not to use the cache (`noCache`, or `noCacheStages` for some stages), and how long at least one import or export was running (`importMillis`, `exportMillis`). |
 | `platforms[]` | For each platform that both builds have: `platform`, how many steps hit (`hits`), and `misses[]` in Dockerfile order. |
-| `platforms[].misses[]` | The `step`, its `cause`, the miss it `follows`, the `changes[]` that the records show, how many more were found and left out (`omittedChanges`), the `possible[]` causes when the cause is `unknown`, and how long the step ran (`millis`). |
-| `platforms[].misses[].changes[]` | The `kind` of change, the variable's `name` for `environment`, and the `step` that changed, which can come before the step that missed. |
+| `platforms[].misses[]` | The `step`, its `cause`, the miss it `follows`, the `changes[]` that Ichnos found, how many more were found and left out (`omittedChanges`), the `possible[]` causes when the cause is `unknown`, and how long the step ran (`millis`). |
+| `platforms[].misses[].changes[]` | The `kind` of change, the `name` of the variable for `environment` or the path of the file for `file`, and the `step` that changed, which can come before the step that missed. |
 | `notCompared[]` | Each `platform` that was not compared, and the `reason`. |
 
 - A `step` has its Dockerfile `text`, after redaction, and its `lines` (`start` and `end`, from 1). They are from the pull request's Dockerfile, except in a `removed` change, where they are from the base build's.
@@ -107,7 +109,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 - A line that only loads a source, such as `FROM`, is never in `misses` or counted in `hits`. A builder that is kept between builds can report such a line as cached, which does not show that any step used the cache.
 - `hits` counts the steps that used the cache, and the steps that BuildKit did not need because everything that reads them used it.
 - `changes` holds at most 20 changes for each miss, those that explain it first, and about 10,000 for the whole report, but at least one for each miss that has any. `omittedChanges` counts the rest, and is 0 when `changes` is complete.
-- Ichnos stops looking when a step has more than 1,000 inputs before it, or when the whole comparison reaches 10 million inputs or 10 million environment variables. `possible` then holds `not-examined`, and `omittedChanges` does not count what was not looked at. This is the only value that `possible` can hold when the cause is not `unknown`: the cause is still certain, and `changes` may be missing some.
+- Ichnos stops looking when a step has more than 1,000 inputs before it, or when the whole comparison reaches 10 million inputs, 10 million environment variables or 20 million checks of a [changed file](#changed-files). `possible` then holds `not-examined`, and `omittedChanges` does not count what was not looked at. This is the only value that `possible` can hold when the cause is not `unknown`: the cause is still certain, and `changes` may be missing some.
 - `text` holds at most 500 bytes and `name` at most 200, and both hold less when a report has tens of thousands of misses. Each of `noCacheStages` holds at most 200. A shortened one ends in `…`.
 
 ## Values
@@ -127,6 +129,17 @@ Every field is always written, except a change's `name`. A list with nothing in 
 |---|---|
 | `only-in-base`, `only-in-pr` | Only that build's record has steps for the platform. |
 | `name-withheld` | Redaction changed the platform's name, or a name in the other build that may be this platform's. The two cannot be matched, even when both builds have the platform. |
+
+`gitDiff`:
+
+| Value | Meaning |
+|---|---|
+| `compared` | Git listed the files that differ between the two commits. |
+| `not-requested` | `--repo` was not given. |
+| `base-no-commit`, `pr-no-commit` | The record of that build names no commit, as when its context is not in a Git repository. |
+| `base-dirty`, `pr-dirty` | That build ran with changes that were not committed. buildx records this only when `BUILDX_GIT_CHECK_DIRTY` is set. |
+| `base-not-found`, `pr-not-found` | The repository does not hold that build's commit, as a shallow clone may not. |
+| `too-large` | More than 100,000 files differ, their list is longer than 64 MiB, a path in it is longer than 4,096 bytes, or Git took more than a minute. |
 
 `cache.state`:
 
@@ -161,6 +174,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | `base-image` | A `FROM` line loads another image, which can happen when the line itself is the same. On a `COPY`, `ADD` or `RUN` line, an image that it copies from or mounts by name is another one. |
 | `environment` | An environment variable was added, removed or given another value. |
 | `remote-source` | The line reads another file from a URL, another URL or another Git repository, or a Git repository in only one of the builds. Another commit of the same repository is not a change, because it does not show that a file that the line reads changed. |
+| `file` | A file that the line copies or mounts from a local build context differs between the commits of the two builds. `name` is its path from the root of the repository. |
 | `other-field` | Another field of the line changed, such as the user, a mount, a here-document whose variables have other values, or a path to copy from that holds a variable. A snapshot does not say which. |
 
 `possible[]`:
@@ -168,6 +182,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | Value | Meaning |
 |---|---|
 | `source-content` | A file that the step, or a step before it, copies or mounts may have changed, or the step reads another path in the same source, stage or image, and the content there may differ. |
+| `generated-file` | In place of `source-content`: Git shows no change at the paths that the step, or a step before it, reads from a build context. What Git does not show there may have changed, such as a generated file, or a file that a symbolic link leads to. |
 | `ignore-patterns` | The `.dockerignore` patterns changed, which may change what the step, or a step before it, copies. |
 | `remote-source` | The content of a remote `ADD` or a Git source may have changed, or the step reads another path in it or reads it with other options, such as `--keep-git-dir`. A step before this one may be the one that reads it. |
 | `no-cache` | The build ran with `--no-cache`, which may cover the step. |
@@ -176,9 +191,20 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | `not-examined` | Something may have changed that `changes` does not name: a limit stopped the comparison, or something before the step differs and the records do not say what, or whether it matters. |
 | `incomplete-cache` | The cache may not have held the step. |
 
+## Changed Files
+
+With `--repo DIR`, Ichnos runs `git` in DIR to list the files that differ between the commits in the two records. It then names those that each `COPY`, `ADD` or `RUN --mount` line reads from a local build context, after the `.dockerignore` patterns that BuildKit applied. It fetches nothing, checks nothing out and changes nothing in the repository.
+
+- It takes each build to be of the commit that its record names, and its files to be those of that commit. It cannot check either, so a record is only as reliable as the build that wrote it. A file that was changed before the build and not committed can make it wrong, unless the record says so.
+- Git must hold both commits. On GitHub, a `pull_request` workflow builds a merge commit that GitHub made, which a clone does not have until it is fetched by its ID.
+- It names no file for a line with `--exclude` or `--parents`, a source path that a [snapshot](snapshot.md) leaves out, a context whose directory the record does not give or that has a `.dockerignore` pattern of more than 4,096 bytes, or a Git context. The same goes for a source that is a symbolic link, and for a submodule.
+- It stops after 20 million checks of a path against a pattern, where a long path or pattern counts as several. A line that it did not get to names no file, and `possible` holds `not-examined`.
+- When another line of the base build has the same definition apart from its source directory, as `COPY a/f .` and `COPY b/f .` have, the file is listed and the cause is `unknown`. The same goes for a file that may only have moved, as when `COPY */go.mod .` matches `a/go.mod` in one build and `b/go.mod` in the other.
+- When a `.gitattributes` file changed too, a listed file proves nothing, because Git may have written the same file from both commits. Git can also do so without that, when a commit changes only the line endings of a file that Git converts, or only how a filter stores it. Ichnos does not see that.
+
 ## What a Report Cannot Say
 
-- Two build records do not hold the content of the files that a build copied. When a `COPY` misses and its definition is the same in both builds, the cause is `unknown`, unless something else explains the miss, such as an earlier miss, `--no-cache` or a change before the step.
+- Two build records do not hold the content of the files that a build copied. Without [`--repo`](#changed-files), when a `COPY` misses and its definition is the same in both builds, the cause is `unknown`, unless something else explains the miss, such as an earlier miss, `--no-cache` or a change before the step.
 - BuildKit finds a file that a step copies or mounts by its content. So when only the place that it comes from differs, such as another base image of the stage that a `COPY --from` reads, the change is listed and the cause is `unknown`.
 - The same goes for a line that is new, moved or changed when the base build has another step that may have the same cache key, such as `COPY a/f .` for a new `COPY b/f .` in the same place: the two files can be equal.
 - When a line reads the build context in one build and another local context in the other, no change is listed. The cause is `unknown`, with `source-content` in `possible`.
@@ -188,7 +214,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 
 ## Untrusted Text
 
-`step.text`, each `platform`, `noCacheStages` and a change's `name` come from build records, which the author of a pull request controls. Anything that shows them must escape them for where they go.
+`step.text`, each `platform`, `noCacheStages` and a change's `name` come from build records or the repository, which the author of a pull request controls. Anything that shows them must escape them for where they go.
 
 ## Versions
 

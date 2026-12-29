@@ -25,4 +25,5 @@ jobs:
       - name: Check the title
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: hack/check-pr-title.sh "$TITLE"
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: hack/check-pr-title.sh "$TITLE" "$AUTHOR"

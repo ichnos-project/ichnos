@@ -44,6 +44,8 @@ A date is when the decision was made or first written down. To change a decision
 | 2026-11-02 | Add the `evicted` cause ([#14](https://github.com/ichnos-project/ichnos/pull/14)) | A record keeps the error from a lost cache blob, so there is evidence for it | Reporting that step as a hit |
 | 2026-11-04 | Require Go 1.27, for `encoding/json/jsontext` ([#26](https://github.com/ichnos-project/ichnos/pull/26)) | Decoding step definitions into maps took about 70 times their size in memory | Decoding into `map[string]any` |
 | 2026-11-06 | Keep the cached flag, times and kind on vertices, not steps ([#37](https://github.com/ichnos-project/ichnos/pull/37)) | A record without provenance has vertices but no steps | Copying them onto each step |
+| 2026-12-28 | Name changed files from a Git diff in v0.1, with `ichnos compare --repo` ([#21](https://github.com/ichnos-project/ichnos/issues/21)) | A build record holds no hash of a copied file but usually holds the commit, and a miss on a `COPY` is the one that most needs a cause | Waiting for the GitHub Action in v0.2 |
+| 2026-12-28 | Match `.dockerignore` with `moby/patternmatcher`, which BuildKit uses ([#21](https://github.com/ichnos-project/ichnos/issues/21)) | Rules of our own could drift from BuildKit's and name a wrong file | Writing a matcher |
 
 ### Security
 
@@ -55,6 +57,8 @@ A date is when the decision was made or first written down. To change a decision
 | 2026-11-04 | Redact before anything is stored or hashed, and withhold a value when unsure ([#26](https://github.com/ichnos-project/ichnos/pull/26)) | Build records can hold credentials, and Ichnos posts on public pull requests | Redacting only what is shown |
 | 2026-11-06 | Remove 8-byte fragments of a known credential too, and accept the extra redaction ([#37](https://github.com/ichnos-project/ichnos/pull/37)) | A Dockerfile can cut a credential into parts, and a leak is worse than a withheld step | Removing only whole values |
 | 2026-11-06 | Report a step with a withheld input as unknown, never as changed ([#37](https://github.com/ichnos-project/ichnos/pull/37)) | Ichnos cannot tell whether a removed value changed | Counting it as a change |
+| 2026-12-25 | Release with GoReleaser from a maintainer's signed tag, and publish through a draft after an approval, with the signing key pinned in the workflow | A published release cannot be changed, and GitHub marks a tag as verified for any user's own key | A release bot, whose tags do not start a workflow without a personal access token, or trusting GitHub's verified mark |
+| 2026-12-25 | Keep each version's changes in its GitHub release notes only, with `CHANGELOG.md` pointing to them | The release workflow writes the notes from pull request titles, and a second copy would need a pull request for every release | A generated `CHANGELOG.md` |
 
 ### Contracts
 
