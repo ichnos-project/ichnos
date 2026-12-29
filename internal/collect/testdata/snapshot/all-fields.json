@@ -121,10 +121,10 @@
           ],
           "environment": -1,
           "fingerprints": {
-            "command": "e7b634b0c5ea73b4101bed3de962b0e937a16d54334eb824e035a5e963667837",
+            "command": "fe003c90889b55d2916b8a1ad6d5ad888a7c7283f3ac725cd167275f6175e9c2",
             "other": "a903a332c5247428d15d7454cb22263d6969416e4f8bc068e4df0a87b2b9d4cc",
             "paths": "1a383f58811fed3260429c1bb65a072e1ee6a08df12fea33dc4ff2f43f94e8b4",
-            "ancestor": "da54195fe374160406efe229f8a6f347c9e98005531716f562aadf3b20fc653a"
+            "ancestor": "f05bf53989a189a1486b5d2eade8b6f8cc70d50cde12422388912d9ae344d6fd"
           },
           "withheldAncestor": true,
           "fromLocalContext": true,
@@ -133,7 +133,8 @@
               "context": 0,
               "path": "a"
             }
-          ]
+          ],
+          "sourcesPartial": true
         },
         {
           "op": "merge",

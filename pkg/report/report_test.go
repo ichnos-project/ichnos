@@ -21,6 +21,7 @@ func TestReportJSON(t *testing.T) {
 	r := Report{
 		SchemaVersion: SchemaVersion,
 		Status:        StatusCompared, BaseProvenance: snapshot.ProvenanceRead, PRProvenance: snapshot.ProvenanceMissing,
+		GitDiff: GitDiffCompared,
 		Cache: Cache{
 			State: CacheUsed, Imports: []CacheImport{{Type: snapshot.CacheGHA}}, FailedImports: 1,
 			NoCache: true, NoCacheStages: []string{"builder"}, ImportMillis: 5, ExportMillis: 6,
@@ -41,7 +42,7 @@ func TestReportJSON(t *testing.T) {
 	const (
 		fromJSON = `{"text":"FROM alpine","lines":{"start":1,"end":1}}`
 		runJSON  = `{"text":"RUN make","lines":{"start":2,"end":3}}`
-		want     = `{"schemaVersion":1,"status":"compared","baseProvenance":"read","prProvenance":"missing",` +
+		want     = `{"schemaVersion":1,"status":"compared","baseProvenance":"read","prProvenance":"missing","gitDiff":"compared",` +
 			`"cache":{"state":"used","imports":[{"type":"gha"}],"failedImports":1,"noCache":true,"noCacheStages":["builder"],"importMillis":5,"exportMillis":6},` +
 			`"platforms":[{"platform":"linux/amd64","hits":2,"misses":[` +
 			`{"step":` + runJSON + `,"cause":"input-changed","follows":-1,"changes":[{"kind":"base-image","step":` + fromJSON + `},{"kind":"environment","name":"MODE","step":` + runJSON + `}],"omittedChanges":3,"possible":[],"millis":7},` +
@@ -62,13 +63,16 @@ func TestEnumValues(t *testing.T) {
 		"Status":     {"compared", "base-no-steps", "pr-no-steps", "fingerprint-versions-differ", "no-common-platform"},
 		"Reason":     {"only-in-base", "only-in-pr", "name-withheld"},
 		"CacheState": {"used", "no-import", "all-imports-failed", "not-used"},
+		"GitDiff": {
+			"compared", "not-requested", "base-no-commit", "pr-no-commit", "base-dirty", "pr-dirty", "base-not-found", "pr-not-found", "too-large",
+		},
 		"Cause": {
 			"input-changed", "earlier-miss", "no-cache", "evicted", "no-cache-import", "cache-import-failed",
 			"cache-not-used", "incomplete-cache", "unknown",
 		},
-		"ChangeKind": {"instruction", "added", "removed", "moved", "base-image", "environment", "remote-source", "other-field"},
+		"ChangeKind": {"instruction", "added", "removed", "moved", "base-image", "environment", "remote-source", "file", "other-field"},
 		"Possible": {
-			"source-content", "ignore-patterns", "remote-source", "no-cache", "no-cache-filter", "withheld-input", "not-examined", "incomplete-cache",
+			"source-content", "generated-file", "ignore-patterns", "remote-source", "no-cache", "no-cache-filter", "withheld-input", "not-examined", "incomplete-cache",
 		},
 	}
 	got := enumValues(t, "report.go")

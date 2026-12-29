@@ -8,7 +8,7 @@
 
 - The files that this step, or a step before it, copies or mounts may have changed. Compare them with the base branch.
 
-**What else differs:** The build records show these changes, and do not prove that they caused this miss:
+**What else differs:** Ichnos found these changes, and they do not prove what caused this miss:
 
 - The variable `A` was added, removed or given another value, which changes this line.
 - The variable `B` was added, removed or given another value, which changes this line.

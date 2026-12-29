@@ -44,6 +44,8 @@ A date is when the decision was made or first written down. To change a decision
 | 2026-11-02 | Add the `evicted` cause ([#14](https://github.com/ichnos-project/ichnos/pull/14)) | A record keeps the error from a lost cache blob, so there is evidence for it | Reporting that step as a hit |
 | 2026-11-04 | Require Go 1.27, for `encoding/json/jsontext` ([#26](https://github.com/ichnos-project/ichnos/pull/26)) | Decoding step definitions into maps took about 70 times their size in memory | Decoding into `map[string]any` |
 | 2026-11-06 | Keep the cached flag, times and kind on vertices, not steps ([#37](https://github.com/ichnos-project/ichnos/pull/37)) | A record without provenance has vertices but no steps | Copying them onto each step |
+| 2026-12-28 | Name changed files from a Git diff in v0.1, with `ichnos compare --repo` ([#21](https://github.com/ichnos-project/ichnos/issues/21)) | A build record holds no hash of a copied file but usually holds the commit, and a miss on a `COPY` is the one that most needs a cause | Waiting for the GitHub Action in v0.2 |
+| 2026-12-28 | Match `.dockerignore` with `moby/patternmatcher`, which BuildKit uses ([#21](https://github.com/ichnos-project/ichnos/issues/21)) | Rules of our own could drift from BuildKit's and name a wrong file | Writing a matcher |
 
 ### Security
 

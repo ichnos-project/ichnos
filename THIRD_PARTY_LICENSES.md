@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-The `ichnos` binary contains the software below. Cobra and mousetrap are under the Apache License 2.0, whose text is in [LICENSE](LICENSE).
+The `ichnos` binary contains the software below. Cobra, mousetrap and patternmatcher are under the Apache License 2.0, whose text is in [LICENSE](LICENSE).
 
 ## github.com/spf13/cobra
 
@@ -9,6 +9,29 @@ Copyright 2013-2023 The Cobra Authors. Apache License 2.0.
 ## github.com/inconshreveable/mousetrap
 
 In the Windows binary only. Copyright 2022 Alan Shreve (@inconshreveable). Apache License 2.0.
+
+## github.com/moby/patternmatcher
+
+Apache License 2.0. Its NOTICE file says:
+
+```text
+Docker
+Copyright 2012-2017 Docker, Inc.
+
+This product includes software developed at Docker, Inc. (https://www.docker.com).
+
+The following is courtesy of our legal counsel:
+
+
+Use and transfer of Docker may be subject to certain restrictions by the
+United States and other governments.
+It is your responsibility to ensure that your use and/or transfer does not
+violate applicable laws.
+
+For more information, please see https://www.bis.doc.gov
+
+See also https://www.apache.org/dev/crypto.html and/or seek legal counsel.
+```
 
 ## github.com/spf13/pflag
 

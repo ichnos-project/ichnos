@@ -100,6 +100,9 @@ func provenanceReason(build string, state snapshot.ProvenanceState) string {
 func footer(r *report.Report) string {
 	var b strings.Builder
 	b.WriteString(platformsNotCompared(r.NotCompared))
+	if reason := noGitDiff(r.GitDiff); reason != "" {
+		b.WriteString("Changed files are not named: " + reason + "\n\n")
+	}
 	var cache []string
 	if r.Cache.NoCache {
 		cache = append(cache, "The pull request's build ran with `--no-cache`.")
@@ -120,6 +123,34 @@ func footer(r *report.Report) string {
 		b.WriteString(strings.Join(cache, " ") + "\n")
 	}
 	return b.String()
+}
+
+func noGitDiff(d report.GitDiff) string {
+	const (
+		noCommit = " names no Git commit. Build from a clone of the repository, and check that the build can run `git`."
+		dirty    = " ran with changes that were not committed, so its commit does not say what it copied."
+		notFound = " is not in the repository that `--repo` names. A shallow clone may not have it: fetch the full history, " +
+			"as `fetch-depth: 0` does for `actions/checkout`. A merge commit that GitHub made for a pull request has to be fetched by its ID."
+	)
+	switch d {
+	case report.GitDiffCompared, report.GitDiffNotRequested, "":
+		return ""
+	case report.GitDiffBaseNoCommit:
+		return "the record of the base build" + noCommit
+	case report.GitDiffPRNoCommit:
+		return "the record of the pull request's build" + noCommit
+	case report.GitDiffBaseDirty:
+		return "the base build" + dirty
+	case report.GitDiffPRDirty:
+		return "the pull request's build" + dirty
+	case report.GitDiffBaseNotFound:
+		return "the commit of the base build" + notFound
+	case report.GitDiffPRNotFound:
+		return "the commit of the pull request's build" + notFound
+	case report.GitDiffTooLarge:
+		return "the two commits differ too much. Ichnos stops at 100,000 files, or when Git takes more than a minute."
+	}
+	return "this version of Ichnos does not know the reason that the report gives."
 }
 
 func platformsNotCompared(platforms []report.NotCompared) string {

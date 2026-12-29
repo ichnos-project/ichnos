@@ -42,7 +42,9 @@ type found struct {
 // evidence looks at a step that descends from no miss, and at those before it.
 func (e *explainer) evidence(c *compare.Step) evidence {
 	ev := evidence{changes: []report.Change{}, withheld: e.known.withheld[c.PR], notExamined: c.NotExamined}
-	all := []found{e.found(c, !e.known.maybe[c.PR])}
+	own := e.found(c, !e.known.maybe[c.PR])
+	own.proven = own.proven || e.provenByFile(c)
+	all := []found{own}
 	if c.AncestorChanged || c.Base < 0 || !e.same[e.prIdentities[c.PR]] {
 		all = append(all, e.before(c, &ev)...)
 	}
@@ -111,6 +113,14 @@ func (e *explainer) provenBy(c *compare.Step) bool {
 	to, toContent := p.Inputs[:e.prWalk.keyed[c.PR]], p.Inputs[e.prWalk.keyed[c.PR]:]
 	return hasKind(c.Changes, report.ChangeMoved) && !slices.EqualFunc(from, to, e.paired) ||
 		len(fromContent) == len(toContent) && !slices.EqualFunc(fromContent, toContent, e.maySameContent)
+}
+
+// provenByFile reports whether a changed file is certain to give a step another
+// cache key than every step of the base build. No other step may be like its
+// partner there, because it can have read the same content from another path.
+func (e *explainer) provenByFile(c *compare.Step) bool {
+	return c.FilesDiffer && !e.known.withheld[c.PR] && !c.Withheld &&
+		(e.known.like[c.PR] == none || e.known.like[c.PR] == c.Base)
 }
 
 func hasKind(changes []report.Change, kind report.ChangeKind) bool {

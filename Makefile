@@ -38,6 +38,8 @@ fuzz-collect:
 	go test -run '^$$' -fuzz '^FuzzMaterialKeys$$' -fuzztime 50000x ./internal/collect
 
 fuzz-rest:
+	go test -run '^$$' -fuzz '^FuzzReadDiff$$' -fuzztime 50000x ./internal/gitdiff
+	go test -run '^$$' -fuzz '^FuzzAddFiles$$' -fuzztime 50000x ./internal/compare
 	go test -run '^$$' -fuzz '^FuzzReport$$' -fuzztime 50000x ./internal/explain
 	go test -run '^$$' -fuzz '^FuzzMarkdown$$' -fuzztime 50000x ./internal/render
 	go test -run '^$$' -fuzz '^FuzzJSON$$' -fuzztime 50000x ./internal/render

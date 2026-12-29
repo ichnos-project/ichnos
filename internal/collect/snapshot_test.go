@@ -738,6 +738,30 @@ func TestSnapshotRejectedSource(t *testing.T) {
 	}
 }
 
+// TestSnapshotSourcesPartial checks that a step says when its sources are not
+// all that it reads.
+func TestSnapshotSourcesPartial(t *testing.T) {
+	for fields, want := range map[string]bool{
+		`"src":"/a"`:                                     false,
+		`"src":"/a","exclude_patterns":["*.md"]`:         true,
+		`"src":"/","include_patterns":["a/b"]`:           true,
+		`"src":"/a","include_patterns":null`:             false,
+		`"src":"/../a"`:                                  true,
+		`"src":"/a*.txt","allowWildcard":true,"mode":-1`: false,
+	} {
+		op := `{"Op":{"file":{"actions":[{"Action":{"copy":{` + fields + `}}}]}}}`
+		s := newSnapshotOf(t, oneBuild(redStep(contextOp), redStep(op, in(0))))
+		checkSnapshot(t, s)
+		if st := s.Platforms[0].Steps[1]; st.SourcesPartial != want {
+			t.Errorf("a copy with %s gave SourcesPartial = %t, want %t", fields, st.SourcesPartial, want)
+		}
+		s = newSnapshotOf(t, oneBuild(redStep(imageOp), redStep(op, in(0))))
+		if st := s.Platforms[0].Steps[1]; st.SourcesPartial {
+			t.Errorf("a copy from an image with %s gave SourcesPartial = true, want false", fields)
+		}
+	}
+}
+
 // TestSnapshotCopyFromEarlierAction checks a copy that reads what an earlier
 // action of its own step wrote, whose index follows those of the step's inputs.
 func TestSnapshotCopyFromEarlierAction(t *testing.T) {
@@ -1363,7 +1387,7 @@ func TestSnapshotGoldenAllFields(t *testing.T) {
 	run := redStep(envOp, in(0), in(1))
 	run.text, run.lines, run.vertex, run.withheld, run.changedEnv = "RUN make", lineRange{2, 3}, 2, true, []int{2}
 	scratch := redStep(`{"Op":{"exec":{"meta":{"args":["/tool"]},"mounts":[{"input":-1,"dest":"/"},{"input":0,"dest":"/t","output":-1,"readonly":true}]}}}`, in(0))
-	copyStep := redStep(copyOp, in(4), in(1))
+	copyStep := redStep(strings.Replace(copyOp, `"src":`, `"exclude_patterns":["*.md"],"src":`, 1), in(4), in(1))
 	copyStep.text, copyStep.lines, copyStep.vertex = "COPY config.txt .", lineRange{4, 4}, 0
 	from := redStep(imageOp)
 	from.text, from.lines, from.vertex = "FROM alpine:3.22", lineRange{1, 1}, 0
@@ -1428,7 +1452,7 @@ func TestSnapshotGoldenAllFields(t *testing.T) {
 	for _, k := range []string{
 		"schemaVersion", "fingerprintVersion", "provenance", "platforms", "vertices", "cache", "buildArgs", "commit", "dirty", "sourceDateEpoch",
 		"platform", "withheld", "steps", "environments", "contexts", "op", "text", "lines", "start", "end", "vertex", "inputs", "environment",
-		"fingerprints", "command", "other", "ancestor", "withheldAncestor", "fromLocalContext", "fromGit", "fromHTTP", "sources", "context", "path",
+		"fingerprints", "command", "other", "ancestor", "withheldAncestor", "fromLocalContext", "fromGit", "fromHTTP", "sources", "sourcesPartial", "context", "path",
 		"sourceKind", "material",
 		"name", "value", "dir", "ignorePatterns", "kind", "cached", "lostHit", "errored", "started", "completed", "imports", "type", "noCache", "stages",
 	} {
