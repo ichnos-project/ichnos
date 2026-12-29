@@ -1,7 +1,7 @@
 # What a Snapshot Holds
 
 > [!IMPORTANT]
-> Ichnos is not released yet, and no command writes `snapshot.json` yet. This page describes version 1 of the schema and of the fingerprint rules. Both may change before the first release and stay at version 1 until then.
+> No command writes `snapshot.json` yet. This page describes version 1 of the schema and of the fingerprint rules.
 
 A snapshot is Ichnos's record of one build: the steps it ran, whether each one used the cache, and fingerprints of what each one depends on. Ichnos takes it from BuildKit's build record, removes credentials first, and compares two snapshots to explain a cache miss. Baselines are stored as snapshots, so a snapshot can end up in a cache or an artifact that other people can read.
 
