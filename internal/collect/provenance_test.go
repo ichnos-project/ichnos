@@ -120,6 +120,25 @@ func listLimits() []listLimit {
 	}
 }
 
+// TestResultPlatformLimit checks the length of a result's platform, which is
+// compared once for each attestation that several platforms share.
+func TestResultPlatformLimit(t *testing.T) {
+	for _, n := range []int{maxPlatformBytes, maxPlatformBytes + 1} {
+		data := `{"Results":{"` + strings.Repeat("a", n) + `":{"Attestations":[{"digest":"x"}]}}}`
+		p, err := readJSON(testLimits(), []byte(data))
+		if n <= maxPlatformBytes {
+			if err != nil || p.historyErr != nil || len(p.history.platforms["x"]) != n {
+				t.Errorf("a platform of %d bytes gave %+v, error %v", n, p, err)
+			}
+			continue
+		}
+		var le *LimitError
+		if !errors.As(err, &le) || le.Limit != maxPlatformBytes {
+			t.Errorf("a platform of %d bytes error = %v, want LimitError", n, err)
+		}
+	}
+}
+
 func TestListLimits(t *testing.T) {
 	for _, tt := range listLimits() {
 		t.Run(tt.what, func(t *testing.T) {

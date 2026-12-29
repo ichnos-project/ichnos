@@ -697,6 +697,9 @@ func TestPlantedSecrets(t *testing.T) {
 			})
 		}},
 	}
+	platformSites := []string{
+		"provenance builderPlatform", "history platform attribute", "history result platform", "provenance targetPlatform",
+	}
 	seen := map[string]bool{}
 	collectPlanted := func(t *testing.T, plant func(*bundle, string), value string) (*bundle, *Record) {
 		t.Helper()
@@ -720,6 +723,9 @@ func TestPlantedSecrets(t *testing.T) {
 			}
 			seen[value] = true
 			b, rec := collectPlanted(t, tt.plant, value)
+			if slices.Contains(platformSites, tt.site) && rec.builds[0].platform != "linux/"+value {
+				t.Fatalf("platform = %q, want the planted value", rec.builds[0].platform)
+			}
 			_, otherRec := collectPlanted(t, tt.plant, other)
 			if got, want := mustJSON(t, mustSnapshot(t, rec)), mustJSON(t, mustSnapshot(t, otherRec)); !bytes.Equal(got, want) {
 				t.Errorf("snapshots of two secrets differ:\n%s\n%s", got, want)

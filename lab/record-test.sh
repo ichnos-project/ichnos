@@ -183,8 +183,6 @@ expect_equal "repeated scenarios" "$(printf '%s\n' "${scenarios[@]}" | LC_ALL=C 
 recorded=$(cd "testdata/buildkit-$previous_buildkit_version" && for d in */; do echo "${d%/}"; done | LC_ALL=C sort)
 expect_equal "scenarios of the previous BuildKit" "$(printf '%s\n' "${previous_scenarios[@]}" | LC_ALL=C sort)" "$recorded"
 
-# previous_buildkit prints the version, image, directory and scenarios of a run
-# that records with the previous BuildKit.
 previous_buildkit() {
   use_previous_buildkit "$@"
   printf '%s\n' "$buildkit_version" "$buildkit_image" "$out" "${names[*]}"

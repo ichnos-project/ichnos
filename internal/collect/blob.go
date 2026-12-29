@@ -357,11 +357,18 @@ func (b *jsonBlobReader) readAttrs(j *jsonReader, h *historyRecord) error {
 	})
 }
 
+// maxPlatformBytes caps the platform name of a result, which is compared once
+// for each attestation that several platforms share.
+const maxPlatformBytes = 1024
+
 // readResults reads the platform of each attestation in a history record. The
 // manifest lists every attestation as a layer, so they share the limit on
 // layers.
 func (b *jsonBlobReader) readResults(j *jsonReader, h *historyRecord) error {
 	return j.entries(func(rawPlatform []byte) error {
+		if len(rawPlatform) > maxPlatformBytes {
+			return &LimitError{What: "bytes in a platform name", Limit: maxPlatformBytes}
+		}
 		platform := string(rawPlatform)
 		return j.fields([]string{"Attestations"}, func(int) error {
 			return j.elements(func() error {
