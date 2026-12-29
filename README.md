@@ -8,7 +8,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <a href="ROADMAP.md"><img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-orange"></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/ichnos-project/ichnos"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/ichnos-project/ichnos/badge"></a>
+  <a href="https://www.bestpractices.dev/projects/18967"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18967/badge"></a>
 </p>
 
 # Ichnos
