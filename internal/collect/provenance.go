@@ -18,14 +18,18 @@ type rawStep struct {
 // SLSA v1 provenance has, and config is false when it has no build
 // configuration.
 type rawProvenance struct {
-	defined   bool
-	config    bool
-	platform  string
-	steps     []rawStep
-	digests   map[string]string
-	locations map[string][]location
-	sources   [][]byte
-	materials []rawMaterial
+	defined bool
+	config  bool
+	// platform is the platform that the steps build for. BuildKit writes it
+	// since v0.34.0.
+	platform string
+	// builderPlatform is the platform of the builder itself.
+	builderPlatform string
+	steps           []rawStep
+	digests         map[string]string
+	locations       map[string][]location
+	sources         [][]byte
+	materials       []rawMaterial
 }
 
 // readBuildDefinition and readRunDetails read the two top-level fields of
@@ -40,10 +44,14 @@ func (b *jsonBlobReader) readBuildDefinition(j *jsonReader, p *rawProvenance) er
 		if field == 1 {
 			return j.elements(func() error { return b.readMaterial(j, p) })
 		}
-		return j.fields([]string{"buildConfig", "targetPlatform"}, func(field int) error {
-			if field == 1 {
-				var err error
+		return j.fields([]string{"buildConfig", "targetPlatform", "builderPlatform"}, func(field int) error {
+			var err error
+			switch field {
+			case 1:
 				p.platform, err = j.str()
+				return err
+			case 2:
+				p.builderPlatform, err = j.str()
 				return err
 			}
 			if j.peek() == jsontext.KindNull {

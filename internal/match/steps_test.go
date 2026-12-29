@@ -486,7 +486,7 @@ func TestStepsLab(t *testing.T) {
 	for _, dir := range dirs {
 		scenario := filepath.Base(dir)
 		found[scenario] = true
-		t.Run(scenario, func(t *testing.T) {
+		t.Run(filepath.Base(filepath.Dir(dir))+"/"+scenario, func(t *testing.T) {
 			differences, listed := want[scenario]
 			if !listed {
 				t.Fatalf("scenario %s has no expected alignment", scenario)

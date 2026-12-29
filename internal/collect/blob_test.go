@@ -99,7 +99,7 @@ func jsonBytesUsed(b *bundle) int64 {
 		if !strings.HasPrefix(name, blobDir) || json.Unmarshal(data, &fields) != nil {
 			continue
 		}
-		for _, f := range []string{"buildDefinition", "runDetails", "config", "layers", "FrontendAttrs"} {
+		for _, f := range []string{"buildDefinition", "runDetails", "config", "layers", "FrontendAttrs", "Results"} {
 			if _, ok := fields[f]; ok {
 				used += int64(len(data))
 				break
@@ -129,6 +129,9 @@ func TestReadJSONKeepsKindsApart(t *testing.T) {
 		{"invalid UTF-8 in an attribute name", prov + ",\"FrontendAttrs\":{\"\xff\":\"x\"}}", true, true, false},
 		{"invalid UTF-8 in a layer", prov + ",\"layers\":[{\"mediaType\":\"\xff\"}]}", true, false, true},
 		{"manifest field twice", prov + `,"layers":[],"layers":[]}`, true, false, true},
+		{"results of the wrong type", prov + `,"Results":[]}`, true, true, false},
+		{"invalid UTF-8 in a result's platform", prov + ",\"Results\":{\"\xff\":{}}}", true, true, false},
+		{"results twice", prov + `,"Results":{},"Results":{}}`, true, true, false},
 		{"history field twice", prov + `,"FrontendAttrs":{},"FrontendAttrs":{}}`, true, true, false},
 		{"provenance field twice", `{"FrontendAttrs":{"a":"b"},"runDetails":{},"runDetails":{}}`, false, true, true},
 		{"invalid UTF-8 in a kept provenance string", "{\"FrontendAttrs\":{\"a\":\"b\"},\"buildDefinition\":{\"internalParameters\":{\"targetPlatform\":\"\xff\"}}}", false, true, true},
@@ -145,8 +148,8 @@ func TestReadJSONKeepsKindsApart(t *testing.T) {
 			if got := p.manifestErr == nil; got != tt.wantManifest {
 				t.Errorf("manifest error = %v, want error %v", p.manifestErr, !tt.wantManifest)
 			}
-			if got := p.attrsErr == nil; got != tt.wantAttrs {
-				t.Errorf("attributes error = %v, want error %v", p.attrsErr, !tt.wantAttrs)
+			if got := p.historyErr == nil; got != tt.wantAttrs {
+				t.Errorf("attributes error = %v, want error %v", p.historyErr, !tt.wantAttrs)
 			}
 			if tt.wantProv && (len(p.prov.steps) != 1 || string(p.prov.steps[0].op) != `{"x":1}`) {
 				t.Errorf("provenance steps = %+v, want one step", p.prov.steps)
@@ -500,7 +503,7 @@ func TestJSONPanicIsAnError(t *testing.T) {
 			return &jsonParts{}, nil
 		},
 		"with length 1 at blob_test.go:": func(_ io.Reader, size int64) (*jsonParts, error) {
-			return &jsonParts{attrs: map[string]string{"x": strings.Fields(data)[size]}}, nil
+			return &jsonParts{history: historyRecord{attrs: map[string]string{"x": strings.Fields(data)[size]}}}, nil
 		},
 	} {
 		b := newBlobReader(testLimits())

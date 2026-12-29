@@ -626,6 +626,37 @@ func TestPlantedSecrets(t *testing.T) {
 				}
 			})
 		}},
+		{"provenance builderPlatform", true, func(b *bundle, v string) {
+			b.editAttrs(func(a map[string]any) {
+				a["build-arg:API_TOKEN"] = v
+				delete(a, "platform")
+			})
+			b.editProvenance(func(p map[string]any) {
+				internal := child(child(p, "buildDefinition"), "internalParameters")
+				delete(internal, "targetPlatform")
+				internal["builderPlatform"] = "linux/" + v
+			})
+		}},
+		{"history platform attribute", true, func(b *bundle, v string) {
+			b.editAttrs(func(a map[string]any) {
+				a["build-arg:API_TOKEN"] = v
+				a["platform"] = "linux/" + v
+			})
+			b.editProvenance(func(p map[string]any) {
+				delete(child(child(p, "buildDefinition"), "internalParameters"), "targetPlatform")
+			})
+		}},
+		{"history result platform", true, func(b *bundle, v string) {
+			b.editAttrs(func(a map[string]any) { a["build-arg:API_TOKEN"] = v })
+			b.editProvenance(func(p map[string]any) {
+				delete(child(child(p, "buildDefinition"), "internalParameters"), "targetPlatform")
+			})
+			b.editHistory(func(h map[string]any) {
+				h["Results"] = map[string]any{"linux/" + v: map[string]any{
+					"Attestations": []any{map[string]any{"digest": "sha256:" + b.layerHex(mediaTypeInToto)}},
+				}}
+			})
+		}},
 		{"provenance targetPlatform", true, func(b *bundle, v string) {
 			b.editAttrs(func(a map[string]any) { a["build-arg:API_TOKEN"] = v })
 			b.editProvenance(func(p map[string]any) {

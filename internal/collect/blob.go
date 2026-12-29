@@ -90,10 +90,22 @@ type blob struct {
 type jsonParts struct {
 	manifest    manifest
 	manifestErr error
-	attrs       map[string]string
-	attrsErr    error
+	history     historyRecord
+	historyErr  error
 	prov        rawProvenance
 	provErr     error
+}
+
+// historyRecord holds the parts of a history record that Ichnos reads.
+type historyRecord struct {
+	attrs map[string]string
+	// platforms holds the platform of each attestation, by its digest, when
+	// the build was for several platforms. BuildKit keys the results of such a
+	// build by platform. An attestation that several platforms share has an
+	// empty one: giving its steps to each of them would let a small record grow
+	// without a limit. BuildKit writes the time into each provenance, so
+	// platforms do not share one in practice.
+	platforms map[string]string
 }
 
 // readBlob reads one blob of size bytes from r as it arrives, through the
@@ -248,8 +260,8 @@ func (b *jsonBlobReader) readJSON(r io.Reader, size int64) (*jsonParts, error) {
 	j := newJSONStreamReader(r, jsontext.AllowInvalidUTF8(true))
 	p := &jsonParts{}
 	held := false
-	names := []string{"buildDefinition", "runDetails", "config", "layers", "FrontendAttrs"}
-	kinds := []*error{&p.provErr, &p.provErr, &p.manifestErr, &p.manifestErr, &p.attrsErr}
+	names := []string{"buildDefinition", "runDetails", "config", "layers", "FrontendAttrs", "Results"}
+	kinds := []*error{&p.provErr, &p.provErr, &p.manifestErr, &p.manifestErr, &p.historyErr, &p.historyErr}
 	var seen uint64
 	err := j.entries(func(name []byte) error {
 		field := slices.Index(names, string(name))
@@ -278,8 +290,10 @@ func (b *jsonBlobReader) readJSON(r io.Reader, size int64) (*jsonParts, error) {
 			p.manifest.Config, err = readDescriptor(j)
 		case 3:
 			err = b.readLayers(j, &p.manifest)
+		case 4:
+			err = b.readAttrs(j, &p.history)
 		default:
-			err = b.readAttrs(j, p)
+			err = b.readResults(j, &p.history)
 		}
 		var le *LimitError
 		var se *jsontext.SyntacticError
@@ -324,7 +338,7 @@ func (b *jsonBlobReader) readLayers(j *jsonReader, m *manifest) error {
 
 // readAttrs reads the frontend attributes of a history record, and checks
 // their number against the limit before it keeps another.
-func (b *jsonBlobReader) readAttrs(j *jsonReader, p *jsonParts) error {
+func (b *jsonBlobReader) readAttrs(j *jsonReader, h *historyRecord) error {
 	return j.entries(func(rawName []byte) error {
 		if b.attrs == b.lim.attrs {
 			return &LimitError{What: "frontend attributes", Limit: int64(b.lim.attrs)}
@@ -335,11 +349,43 @@ func (b *jsonBlobReader) readAttrs(j *jsonReader, p *jsonParts) error {
 		if err != nil {
 			return err
 		}
-		if p.attrs == nil {
-			p.attrs = map[string]string{}
+		if h.attrs == nil {
+			h.attrs = map[string]string{}
 		}
-		p.attrs[name] = value
+		h.attrs[name] = value
 		return nil
+	})
+}
+
+// readResults reads the platform of each attestation in a history record. The
+// manifest lists every attestation as a layer, so they share the limit on
+// layers.
+func (b *jsonBlobReader) readResults(j *jsonReader, h *historyRecord) error {
+	return j.entries(func(rawPlatform []byte) error {
+		platform := string(rawPlatform)
+		return j.fields([]string{"Attestations"}, func(int) error {
+			return j.elements(func() error {
+				if b.layers == b.lim.layers {
+					return &LimitError{What: "manifest layers", Limit: int64(b.lim.layers)}
+				}
+				b.layers++
+				return j.fields([]string{"digest"}, func(int) error {
+					digest, err := j.str()
+					if err != nil {
+						return err
+					}
+					if h.platforms == nil {
+						h.platforms = map[string]string{}
+					}
+					if other, ok := h.platforms[digest]; ok && other != platform {
+						h.platforms[digest] = ""
+						return nil
+					}
+					h.platforms[digest] = platform
+					return nil
+				})
+			})
+		})
 	})
 }
 

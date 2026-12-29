@@ -82,7 +82,7 @@ func listLimits() []listLimit {
 		return err
 	}
 	readHistory := func(lim limits, data []byte) error {
-		_, err := readPart(lim, data, "history record is not valid", func(p *jsonParts) error { return p.attrsErr })
+		_, err := readPart(lim, data, "history record is not valid", func(p *jsonParts) error { return p.historyErr })
 		return err
 	}
 	readManifest := func(lim limits, data []byte) error {
@@ -114,6 +114,9 @@ func listLimits() []listLimit {
 		{"manifest layers", func(l *limits, n int) { l.layers = n }, func(n int) []byte {
 			return []byte(`{"layers":` + list(n, `{}`) + `}`)
 		}, readManifest},
+		{"manifest layers", func(l *limits, n int) { l.layers = n }, func(n int) []byte {
+			return []byte(`{"Results":{"linux/amd64":{"Attestations":` + list(n, `{}`) + `}}}`)
+		}, readHistory},
 	}
 }
 
