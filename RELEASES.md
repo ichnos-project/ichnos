@@ -85,7 +85,7 @@ cosign verify-blob checksums.txt \
 2. The [release workflow](.github/workflows/release.yml) checks that the tag is signed with a maintainer's key and is on `main`, runs the tests, scans for known vulnerabilities and builds the command.
 3. A maintainer approves the run in the `release` environment.
 4. The workflow builds, signs and attests every artifact, attaches them to a draft release, checks that the draft holds exactly those files and publishes it. The release notes are generated from the Conventional Commit titles of the merged pull requests.
-5. A maintainer adds every fixed vulnerability to the release notes, with its CVE identifier where one exists.
+5. A maintainer writes a short summary at the top of the release notes: what users can do now, what they must change when they upgrade, and every fixed vulnerability, with its CVE identifier where one exists. GitHub still allows this [after an immutable release is published](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases).
 
 If a run fails before it publishes, fix the cause. Re-run it if the tag is still right; otherwise tag the next version. The assets and tag of a published release cannot be changed, and its tag name cannot be used again, even after the release is deleted.
 
