@@ -44,7 +44,7 @@ Reports are handled by the maintainers listed in [MAINTAINERS.md](MAINTAINERS.md
 ## Security Best Practices
 
 * [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/ichnos-project/ichnos) runs on every push to `main` and every week.
-* The project is working towards the [OpenSSF Best Practices Badge](https://www.bestpractices.dev/).
+* The project has the passing [OpenSSF Best Practices Badge](https://www.bestpractices.dev/projects/18967).
 * Dependencies are updated by an automated tool, and every update is reviewed before merge.
 * Every GitHub Action is pinned to a full commit SHA, and workflow tokens have the least privilege they need.
 * From the first release, binaries are signed with [Sigstore](https://www.sigstore.dev/) and published with SLSA provenance and a Software Bill of Materials (SBOM).
