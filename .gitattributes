@@ -1,0 +1,3 @@
+# Tests compare files byte for byte, so every checkout needs the same line endings.
+* text=auto eol=lf
+*.dockerbuild binary
