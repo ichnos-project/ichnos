@@ -274,9 +274,9 @@ func TestFoldMisses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var got []int
 			for _, r := range foldMisses(tt.misses) {
-				got = append(got, r.followers)
-				if want := int64(2 * r.followers); r.millis != want {
-					t.Errorf("millis = %d, want %d", r.millis, want)
+				got = append(got, r.followers.steps)
+				if want := int64(2 * r.followers.steps); r.followers.millis != want {
+					t.Errorf("millis = %d, want %d", r.followers.millis, want)
 				}
 			}
 			if !slices.Equal(got, tt.followers) {
@@ -294,6 +294,65 @@ func TestDuration(t *testing.T) {
 		if got := duration(ms); got != want {
 			t.Errorf("duration(%d) = %q, want %q", ms, got, want)
 		}
+	}
+}
+
+// TestCostSharedWithAnotherMiss checks that the time of a step that may depend on
+// two misses is not promised to the first of them alone.
+func TestCostSharedWithAnotherMiss(t *testing.T) {
+	first, other := miss(line(1, "RUN a"), report.CauseInputChanged, 0), miss(line(3, "COPY b ."), report.CauseUnknown, 0)
+	after := func(root int, ms int64) report.Miss {
+		return follows(miss(line(4, "RUN c"), report.CauseEarlierMiss, ms), root)
+	}
+	withChange := func(m report.Miss) report.Miss {
+		m.Changes = []report.Change{{Kind: report.ChangeInstruction, Step: m.Step}}
+		return m
+	}
+	const two, three = "2 later steps that build on it missed too, with 9ms of step time.", "3 later steps that build on it missed too, with 15ms of step time."
+	for _, tt := range []struct {
+		name   string
+		misses []report.Miss
+		want   []string
+	}{
+		{"before the other", []report.Miss{first, after(0, 4), after(0, 5), other}, []string{two, ""}},
+		{
+			"one after the other",
+			[]report.Miss{first, after(0, 4), other, after(0, 5)},
+			[]string{two + " Fixing this step alone may not save all of that: 1 of the later steps, with 5ms, may also depend on another miss.", ""},
+		},
+		{
+			"two after the other",
+			[]report.Miss{first, after(0, 4), other, after(0, 5), after(3, 6)},
+			[]string{three + " Fixing this step alone may not save all of that: 2 of the later steps, with 11ms, may also depend on another miss.", ""},
+		},
+		{
+			"a part of the time unknown",
+			[]report.Miss{first, after(0, 9), other, after(0, 0)},
+			[]string{"2 later steps that build on it missed too, with at least 9ms of step time. Fixing this step alone may not save all of that: 1 of the later steps may also depend on another miss.", ""},
+		},
+		{
+			"no time known",
+			[]report.Miss{first, other, after(0, 0), after(0, 0)},
+			[]string{"2 later steps that build on it missed too.", ""},
+		},
+		{
+			"with a change of its own",
+			[]report.Miss{first, other, withChange(after(0, 5))},
+			[]string{"1 later step that builds on it missed too, with 5ms of step time. Of those, these also have a change of their own: line 4. " +
+				"Fixing this step alone may not save all of that: 1 of the later steps, with 5ms, may also depend on another miss.", ""},
+		},
+		{"of the last miss", []report.Miss{first, other, after(1, 4), after(1, 5)}, []string{"", two}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			roots := foldMisses(tt.misses)
+			got := make([]string, len(roots))
+			for i := range roots {
+				got[i] = roots[i].cost()
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("cost() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

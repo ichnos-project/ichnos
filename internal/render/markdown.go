@@ -274,12 +274,42 @@ func otherMisses(roots []root, cache *report.Cache, room int) string {
 // from it.
 type root struct {
 	miss      *report.Miss
-	followers int
-	millis    int64
-	// untimed is true when a follower does not say how long it ran.
-	untimed bool
+	followers tally
+	// shared are the followers that come after a later root. Miss.Follows names
+	// only the first miss that a step descends from, so they may descend from
+	// that root too.
+	shared tally
 	// changed are the places of the followers that have a change of their own.
 	changed []string
+}
+
+// tally counts steps, and adds up how long they ran.
+type tally struct {
+	steps  int
+	millis int64
+	// untimed is true when a step does not say how long it ran.
+	untimed bool
+}
+
+func (t *tally) add(m *report.Miss) {
+	t.steps++
+	t.untimed = t.untimed || m.Millis <= 0
+	if ms := max(m.Millis, 0); ms > math.MaxInt64-t.millis {
+		t.millis = math.MaxInt64
+	} else {
+		t.millis += ms
+	}
+}
+
+// time returns the time after the words ", with", or "" when none is known.
+func (t *tally) time() string {
+	switch {
+	case t.millis <= 0:
+		return ""
+	case t.untimed:
+		return ", with at least " + duration(t.millis)
+	}
+	return ", with " + duration(t.millis)
 }
 
 // foldMisses groups misses by the one they follow from. A miss whose Follows is
@@ -296,12 +326,9 @@ func foldMisses(misses []report.Miss) []root {
 		}
 		rootOf[i] = rootOf[m.Follows]
 		r := &roots[rootOf[i]]
-		r.followers++
-		r.untimed = r.untimed || m.Millis <= 0
-		if ms := max(m.Millis, 0); ms > math.MaxInt64-r.millis {
-			r.millis = math.MaxInt64
-		} else {
-			r.millis += ms
+		r.followers.add(m)
+		if rootOf[i] < len(roots)-1 {
+			r.shared.add(m)
 		}
 		// The two steps of a COPY --link are in the same place.
 		if place := where(m.Step); len(m.Changes) > 0 && !slices.Contains(r.changed[max(0, len(r.changed)-1):], place) {
@@ -315,7 +342,7 @@ func foldMisses(misses []report.Miss) []root {
 func countMisses(roots []root) int {
 	n := len(roots)
 	for i := range roots {
-		n += roots[i].followers
+		n += roots[i].followers.steps
 	}
 	return n
 }
@@ -325,24 +352,26 @@ func (r *root) cost() string {
 	if r.miss.Millis > 0 {
 		parts = append(parts, "This step ran for "+duration(r.miss.Millis)+".")
 	}
-	if r.followers > 0 {
-		steps := "1 later step that builds on it"
-		if r.followers > 1 {
-			steps = fmt.Sprintf("%d later steps that build on it", r.followers)
+	if n := r.followers.steps; n > 0 {
+		text := "1 later step that builds on it missed too"
+		if n > 1 {
+			text = fmt.Sprintf("%d later steps that build on it missed too", n)
 		}
-		text := steps + " missed too"
-		if r.millis > 0 {
-			text += ", with "
-			if r.untimed {
-				text += "at least "
-			}
-			text += duration(r.millis) + " of step time"
+		if time := r.followers.time(); time != "" {
+			text += time + " of step time"
 		}
 		parts = append(parts, text+".")
 	}
 	if len(r.changed) > 0 {
 		shown := r.changed[:min(len(r.changed), maxListed)]
 		parts = append(parts, "Of those, these also have a change of their own: "+listed(shown, len(r.changed))+".")
+	}
+	if n := r.shared.steps; n > 0 && r.followers.millis > 0 {
+		time := r.shared.time()
+		if time != "" {
+			time += ","
+		}
+		parts = append(parts, fmt.Sprintf("Fixing this step alone may not save all of that: %d of the later steps%s may also depend on another miss.", n, time))
 	}
 	return strings.Join(parts, " ")
 }
