@@ -64,6 +64,7 @@ func labMisses() map[string][]string {
 		"changed-base-image": {
 			"2 input-changed base-image@1", "3 earlier-miss of 2", "4 earlier-miss of 2", "5 earlier-miss of 2", "6 earlier-miss of 2",
 		},
+		"continued-line":        {"4 input-changed instruction@4", "7 earlier-miss of 4"},
 		"many-steps":            {"11 input-changed instruction@11", "12 earlier-miss of 11"},
 		"copy-link":             {"4 input-changed instruction@4", "5 earlier-miss of 4", "6 earlier-miss of 4"},
 		"added-step":            {"3 input-changed added@3", "4 earlier-miss of 3", "5 earlier-miss of 3", "6 earlier-miss of 3", "7 earlier-miss of 3"},

@@ -44,7 +44,7 @@ const SchemaVersion = 1
 // and redact what a snapshot keeps. It changes whenever the same build
 // would give other fingerprints or other kept text. Two snapshots compare
 // only when their versions match.
-const FingerprintVersion = 1
+const FingerprintVersion = 2
 
 // Snapshot is one build.
 type Snapshot struct {
@@ -139,12 +139,13 @@ type Step struct {
 	// files a later step reads from the repository changed, and an equal file
 	// can miss the cache when its Last-Modified time changed.
 	Material Fingerprint `json:"material,omitzero"`
-	// Text is the Dockerfile instruction that the step comes from, with
-	// credentials removed, or empty when the step has no location, as
-	// BuildKit's own steps have none. Each run of bytes that is not valid
-	// UTF-8 is replaced by one Unicode replacement character.
+	// Text is the Dockerfile instruction that the step comes from, as one
+	// line, without the body of a here-document and with credentials removed.
+	// It is empty when the step has no location, as BuildKit's own steps have
+	// none. Each run of bytes that is not valid UTF-8 is replaced by one
+	// Unicode replacement character.
 	Text string `json:"text,omitempty"`
-	// Lines are the Dockerfile lines that Text spans, or zero when the step
+	// Lines are the Dockerfile lines that the instruction spans, or zero when the step
 	// has no location.
 	Lines Lines `json:"lines,omitzero"`
 	// Vertex is the index in Snapshot.Vertices of what BuildKit reported

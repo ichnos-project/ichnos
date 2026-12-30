@@ -19,7 +19,7 @@ import (
 // fingerprint. It ties the hashes to Ichnos and to
 // snapshot.FingerprintVersion, so that a table of plain SHA-256 hashes of
 // common values does not apply to them.
-const fingerprintPrefix = "ichnos fingerprint v1\x00"
+const fingerprintPrefix = "ichnos fingerprint v2\x00"
 
 // The tag after fingerprintPrefix says what a hash covers, so that no two
 // kinds of value can share a hash.

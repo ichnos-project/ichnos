@@ -189,9 +189,10 @@ type Miss struct {
 
 // Step is a step as its Dockerfile has it.
 type Step struct {
-	// Text is the instruction, with credentials removed.
+	// Text is the instruction as one line, without the body of a here-document
+	// and with credentials removed.
 	Text string `json:"text"`
-	// Lines are the lines that Text spans, in the Dockerfile of the build that
+	// Lines are the lines that the instruction spans, in the Dockerfile of the build that
 	// the step belongs to.
 	Lines snapshot.Lines `json:"lines"`
 }

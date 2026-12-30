@@ -30,7 +30,7 @@ func refSum(tag byte, data []byte) snapshot.Fingerprint {
 	return sha256.Sum256(slices.Concat([]byte(fingerprintPrefix), []byte{tag}, data))
 }
 
-// refHash is the canonical hash as fingerprint version 1 defines it,
+// refHash is the canonical hash as fingerprint version 2 defines it,
 // computed from a decoded value, with numbers as json.Number. It is the
 // reference for the hasher, which streams.
 func refHash(tb testing.TB, v any) snapshot.Fingerprint {
@@ -125,7 +125,7 @@ func TestCanonicalHashWithCachedNames(t *testing.T) {
 	}
 }
 
-// TestFingerprintsArePinned pins fingerprint version 1. If it fails, the
+// TestFingerprintsArePinned pins fingerprint version 2. If it fails, the
 // rules changed, and snapshot.FingerprintVersion must change with them.
 func TestFingerprintsArePinned(t *testing.T) {
 	const value = `{"args":["/bin/sh","-c","make"],"cwd":"/app","n":3}`
@@ -134,7 +134,7 @@ func TestFingerprintsArePinned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "9bba0c40769feb992a9f1b37b1a56f86dc80d1ad2219930eb35c7deeeba789ea"
+	want := "acd1cce5b4b25a22925f1074887690e014d50d8938f0b376b77d12f9b664a88a"
 	if got.String() != want || refHash(t, decodeNumbers(t, value)).String() != want {
 		t.Errorf("canonical() = %s, reference %s, want %s", got, refHash(t, decodeNumbers(t, value)), want)
 	}
@@ -143,10 +143,10 @@ func TestFingerprintsArePinned(t *testing.T) {
 		got  snapshot.Fingerprint
 		want string
 	}{
-		"command":            {facts.command, "5026a67925a4149ead0dffe3b0f36b92105501d20ee55f4ff820b43ae2d5465b"},
-		"other":              {facts.other, "8b1b35fe7206eb058fda44d7e06a42d03d95deca959f6a6c0a36b434a46bf4ab"},
-		"environment (MODE)": {facts.env[0].Value, "8517b5286a1f2b09bda259f25f2f0386d291bea6abe5ef0e260d5fc9db4876d8"},
-		"self":               {h.self(facts), "25b9ac0469990308610b71c38de7cd33a5f604f078c6fafa6a1bc6930591f590"},
+		"command":            {facts.command, "1181374d3fe981ae8ff048af04725c55feb01d7d996b1c3eba5fa0f2cc27e5a1"},
+		"other":              {facts.other, "cb38ed5caca23b4e4039d21d6592fb31046df4a42c697b021d0da5d285f2834f"},
+		"environment (MODE)": {facts.env[0].Value, "06b41a758de06ab5b4bb85739983075cb801f3159ea8569b9fe5998f96d59fb1"},
+		"self":               {h.self(facts), "4b88aaccb11ab709cf7351f5c868bdd7dc1a168a8681ab49d4147efb104796c3"},
 	} {
 		if tt.got.String() != tt.want {
 			t.Errorf("%s fingerprint = %s, want %s", name, tt.got, tt.want)
@@ -194,17 +194,17 @@ func TestDerivedFingerprintsArePinned(t *testing.T) {
 		want string
 	}{
 		"ancestor with two inputs and an output index": {ancestor(redStep(tagOnly), redStep(runOp("a"), in(0)),
-			redStep(`{"Op":{"merge":{"inputs":[{"input":0},{"input":1}]}}}`, in(1), stepInput{step: 0, output: 1})), "464fa015665a0d0d819dddccfbb2ecd4d99d4855a630dec4a424751b4528f3a0"},
-		"paths of a mount":                 {h.readPaths([]readFact{{input: 1, src: "/sub"}}), "19c02e8fe675b15b873d24cfcdf0edcfa73c7ef8e5729e2930a8ec37cd756a42"},
-		"image with a digest":              {mustReadOp(t, jsontext.Value(imageOp)).command, "4393e5f589641932a5d58fe42427a2605d411ef2e222ba01c0f94516f1aceffc"},
-		"build argument":                   {h.buildArg(buildArg{name: "MODE", value: "fast"}).Value, "93f5db5360adc17bc32af21b424eb45f41f7069b8005d660e53c2893ac9fcbd5"},
-		"variable set twice":               {envValue("A=1", "A=2"), "5fe2458ecae04a3204ed63f9c04da1ff89256fe5e6a29042c857a10cd81b7dcc"},
-		"variable with no =":               {envValue("A"), "06f39c104ef817550268649a2bab69d127666f7f65df03975eb7d62b6d36e950"},
-		"local context, for its ancestors": {mustReadOp(t, jsontext.Value(localOp)).contextCommand, "56fb8a23bb2ce1c51774fc3f52fffbc3e7c7938e42c94fb0be0b1030bb288a45"},
-		"local context, ancestor":          {ancestor(redStep(localOp)), "de90acc3cdfe014e3c9cf444470bad32d4c7de75d18d31895ffb906a1cdf22c7"},
-		"Git source, for its ancestors":    {mustReadOp(t, jsontext.Value(gitOp)).contextCommand, "75338441219ffe8686ce989e24ee91eb1273a01e53e84a71a1debb83d4cfc5cb"},
-		"Git source, ancestor":             {ancestor(redStep(gitOp)), "71c4600c5ce3c387b6bad394bc1f3cdac4c4e615e2c2d0ebb144d91929d9691f"},
-		"cache mount with a cleared ID":    {cleared.other, "c65d7206852396f3df192bd31a1b3ba6bbabf7dd4d865c95fb1921062e1244c2"},
+			redStep(`{"Op":{"merge":{"inputs":[{"input":0},{"input":1}]}}}`, in(1), stepInput{step: 0, output: 1})), "badb5b9525002da2d3d0a6ae6c51fe4ef1ad1084d7792421307564acf58804ea"},
+		"paths of a mount":                 {h.readPaths([]readFact{{input: 1, src: "/sub"}}), "369db4fc96f16be6b8b37edb32c9b1bb854a1325864fb99467664972d402a89b"},
+		"image with a digest":              {mustReadOp(t, jsontext.Value(imageOp)).command, "b762176120a183b5cba6a32c272ac46b29414652bcf09a5f3058e82b775267d5"},
+		"build argument":                   {h.buildArg(buildArg{name: "MODE", value: "fast"}).Value, "0d45a2462a892d027f186002ad1169a6b8d318f41d77eaffd9d783009f4b8a51"},
+		"variable set twice":               {envValue("A=1", "A=2"), "f8a93a406e92cdb7e0b32111e29148be646e9def9f9b632b5fc988195fa0e780"},
+		"variable with no =":               {envValue("A"), "c49f71b72e014255a62aeccd62b69854b129dd2c085a8d491c2cae14dd1563d5"},
+		"local context, for its ancestors": {mustReadOp(t, jsontext.Value(localOp)).contextCommand, "bc72cc31561e9a35938b94acde5733746882dd895c7c4d6be3b640eb554b9fd9"},
+		"local context, ancestor":          {ancestor(redStep(localOp)), "0f7bf4d8ff48cbcb32a5dd2488dddcf4f161ae711e88173080f7938882e23b37"},
+		"Git source, for its ancestors":    {mustReadOp(t, jsontext.Value(gitOp)).contextCommand, "2a9411692b4cff75455dafd68837ca4f81126209bf14733f221226bff017757c"},
+		"Git source, ancestor":             {ancestor(redStep(gitOp)), "9a5e9fdeaf7ee134a88bc4a8cebfaf26baaf688d834877998f3a668358480698"},
+		"cache mount with a cleared ID":    {cleared.other, "dbe04f40694b15c0b3ca5f30a25c11a7847cced5c8b96d5b0fa260f5f66630f4"},
 	} {
 		if tt.got.String() != tt.want {
 			t.Errorf("%s fingerprint = %s, want %s", name, tt.got, tt.want)

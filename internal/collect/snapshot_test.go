@@ -255,6 +255,7 @@ func fingerprintChanges() map[string]struct {
 		"changed-base-image":    {ancestor: []int{2, 3, 4, 5, 6}},
 		"reordered-steps":       {ancestor: []int{4, 5, 6}},
 		"many-steps":            {ancestor: []int{12}},
+		"continued-line":        {ancestor: []int{7}},
 		"copy-link":             {ancestor: []int{6}},
 		"identical-lines":       {ancestor: []int{5, 7}},
 		"changed-next-to-added": {ancestor: []int{6, 7}},
@@ -1369,7 +1370,7 @@ func checkGolden(t *testing.T, name string, s *snapshot.Snapshot) {
 }
 
 // TestSnapshotGolden pins the JSON form of schema version 1 and of
-// fingerprint version 1, byte for byte, on two lab records.
+// fingerprint version 2, byte for byte, on two lab records.
 func TestSnapshotGolden(t *testing.T) {
 	for _, tt := range []struct{ scenario, name string }{{"control", "pr"}, {"named-context", "pr"}} {
 		t.Run(tt.scenario+"/"+tt.name, func(t *testing.T) {

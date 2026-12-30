@@ -35,7 +35,7 @@ scenarios=(
   changed-build-arg rotating-build-arg min-mode-needed overwritten-cache identical-lines changed-next-to-added
   two-platforms subdirectory-context wildcard-copy two-cache-imports copy-link remote-add named-context
   no-cache-filter registry-cache failed-cache-import one-failed-cache-import git-context-dockerignore
-  bind-mount cache-mount-from rerun-stage scratch-image
+  bind-mount cache-mount-from rerun-stage scratch-image continued-line
 )
 
 known() {
@@ -732,5 +732,19 @@ printf 'one\n' >"$work/cache-mount-from/base/seed/app/app.txt"
 printf 'two\n' >"$work/cache-mount-from/pr/seed/app/app.txt"
 record cache-mount-from base --build-context "seed=$work/cache-mount-from/base/seed" "${export_cache[@]}"
 record cache-mount-from pr --build-context "seed=$work/cache-mount-from/pr/seed" "${import_cache[@]}"
+
+for side in base pr; do
+  flag=-c
+  [ "$side" = base ] || flag=-l
+  fixture_lines "$work/continued-line/$side" one \
+    "$from" \
+    'WORKDIR /app' \
+    'COPY config.txt .' \
+    'RUN set -eu; \' \
+    "  wc $flag config.txt > size.txt; \\" \
+    '  cat size.txt' \
+    'RUN cat config.txt size.txt > bundle.txt'
+done
+record_pair continued-line yes
 
 replace_records "$@"
