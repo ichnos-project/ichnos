@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,6 +86,42 @@ func TestCompareLab(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestCompareAcrossBuildKitVersions compares records of the last BuildKit
+// version that leaves the target platform out of the provenance with each
+// other, and with those of a version that names it.
+func TestCompareAcrossBuildKitVersions(t *testing.T) {
+	const previous = "../../testdata/buildkit-v0.33.1"
+	for scenario, want := range map[string]map[string][]int{
+		"control":       {"linux/amd64": {}},
+		"two-platforms": {"linux/amd64": {}, "linux/arm64": {6, 7}},
+	} {
+		for _, dirs := range [][2]string{{previous, previous}, {previous, lab}, {lab, previous}} {
+			base := filepath.Join(dirs[0], scenario, "base.dockerbuild")
+			pr := filepath.Join(dirs[1], scenario, "pr.dockerbuild")
+			t.Run(base+" "+pr, func(t *testing.T) {
+				var out bytes.Buffer
+				if _, err := execute(t, &out, "compare", "-f", "json", base, pr); err != nil {
+					t.Fatal(err)
+				}
+				var r report.Report
+				if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+					t.Fatal(err)
+				}
+				got := map[string][]int{}
+				for _, p := range r.Platforms {
+					got[p.Platform] = []int{}
+					for _, m := range p.Misses {
+						got[p.Platform] = append(got[p.Platform], m.Step.Lines.Start)
+					}
+				}
+				if !maps.EqualFunc(got, want, slices.Equal) || len(r.NotCompared) > 0 {
+					t.Errorf("misses = %v and %d platforms not compared, want %v and none", got, len(r.NotCompared), want)
+				}
+			})
+		}
 	}
 }
 

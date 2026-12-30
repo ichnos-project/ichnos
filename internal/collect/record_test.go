@@ -102,6 +102,8 @@ type testStep struct {
 }
 
 type testProvenance struct {
+	// platform is left out of the provenance when it is empty, as BuildKit
+	// did before v0.34.0.
 	platform   string
 	steps      []testStep
 	dockerfile string
@@ -140,6 +142,9 @@ func (p testProvenance) json(tb testing.TB) []byte {
 	internal := map[string]any{"builderPlatform": "linux/arm64", "targetPlatform": p.platform}
 	if !p.noConfig {
 		internal["buildConfig"] = map[string]any{"llbDefinition": defs, "digestMapping": mapping}
+	}
+	if p.platform == "" {
+		delete(internal, "targetPlatform")
 	}
 	maps.Copy(internal, p.internal)
 	return mustJSON(tb, map[string]any{
@@ -513,6 +518,74 @@ func TestDecodeRecordProvenance(t *testing.T) {
 			}
 			if !slices.Equal(platforms, tt.wantBuilds) {
 				t.Errorf("builds = %q, want %q", platforms, tt.wantBuilds)
+			}
+		})
+	}
+}
+
+// TestDecodeRecordPlatform names the platform of builds whose provenance does
+// not, as BuildKit wrote it before v0.34.0. The builder's own platform is
+// linux/arm64, unless a case says otherwise.
+func TestDecodeRecordPlatform(t *testing.T) {
+	first, second := simpleProvenance(""), simpleProvenance("")
+	second.dockerfile += "# another platform\n"
+	named, noBuilder := simpleProvenance("linux/amd64"), simpleProvenance("")
+	noBuilder.internal = map[string]any{"builderPlatform": ""}
+	attestation := func(p testProvenance) map[string]any {
+		return map[string]any{"media_type": mediaTypeInToto, "digest": blobDescriptor(mediaTypeInToto, p.json(t)).Digest}
+	}
+	result := func(ps ...testProvenance) map[string]any {
+		attestations := []any{map[string]any{"media_type": mediaTypeInToto, "digest": digestOf('e')}}
+		for _, p := range ps {
+			attestations = append(attestations, attestation(p))
+		}
+		return map[string]any{"Attestations": attestations}
+	}
+	const both = "linux/amd64,linux/s390x"
+	for _, tt := range []struct {
+		name        string
+		requested   string
+		results     any
+		provenances []testProvenance
+		want        []string
+		wantErr     error
+	}{
+		{"one requested platform", "linux/amd64", nil, []testProvenance{first}, []string{"linux/amd64"}, nil},
+		{"no requested platform", "", nil, []testProvenance{first}, []string{"linux/arm64"}, nil},
+		{"no requested platform and no builder platform", "", nil, []testProvenance{noBuilder}, []string{""}, nil},
+		{"the provenance names another platform", "linux/s390x", map[string]any{"linux/s390x": result(named)}, []testProvenance{named}, []string{"linux/amd64"}, nil},
+		{"a result for each platform", both, map[string]any{"linux/amd64": result(second), "linux/s390x": result(first)}, []testProvenance{first, second}, []string{"linux/amd64", "linux/s390x"}, nil},
+		{"a result for the only platform", "linux/amd64", map[string]any{"linux/s390x": result(first)}, []testProvenance{first}, []string{"linux/s390x"}, nil},
+		{"several requested platforms and no result", both, nil, []testProvenance{first}, []string{""}, nil},
+		{"two provenances and no result", both, map[string]any{}, []testProvenance{first, second}, nil, ErrMalformedRecord},
+		{"one provenance in two results", both, map[string]any{"linux/amd64": result(first), "linux/s390x": result(first)}, []testProvenance{first}, []string{""}, nil},
+		{"another attestation in two results", both, map[string]any{"linux/amd64": result(second), "linux/s390x": result(first)}, []testProvenance{second}, []string{"linux/amd64"}, nil},
+		{"results of the wrong type", "linux/amd64", []any{}, []testProvenance{first}, nil, ErrMalformedRecord},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := simpleParts(t)
+			attrs := map[string]string{}
+			if tt.requested != "" {
+				attrs["platform"] = tt.requested
+			}
+			p.history = mustJSON(t, map[string]any{"FrontendAttrs": attrs, "Results": tt.results})
+			p.provenances = nil
+			for _, prov := range tt.provenances {
+				p.provenances = append(p.provenances, prov.json(t))
+			}
+			rec, err := p.archive(t).decode(t.Context(), testLimits())
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("decodeRecord() error = %v, want %v", err, tt.wantErr)
+			}
+			if err != nil {
+				return
+			}
+			var got []string
+			for _, b := range rec.builds {
+				got = append(got, b.platform)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("platforms = %q, want %q", got, tt.want)
 			}
 		})
 	}

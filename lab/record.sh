@@ -5,6 +5,10 @@ set +o posix
 
 buildkit_version=v0.34.0
 buildkit_image="moby/buildkit:$buildkit_version@sha256:b059f8d7226d0b326bc871af489a5dddf65e36af4d20d14251b072974d9ee87c"
+# The last version that leaves the target platform out of the provenance.
+previous_buildkit_version=v0.33.1
+previous_buildkit_image="moby/buildkit:$previous_buildkit_version@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea"
+previous_scenarios=(control two-platforms)
 alpine_3_22='alpine:3.22@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f'
 alpine_3_21='alpine:3.21@sha256:ee16d92f96db08d9d2d07da48555a27f3a69d8f0759021dbc601195ed0d2b5bd'
 busybox_image='busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec'
@@ -275,6 +279,17 @@ select_scenarios() {
   fi
 }
 
+# use_previous_buildkit makes the run record with the previous BuildKit version,
+# into that version's own directory: the scenarios it is given, or
+# previous_scenarios when it is given none.
+use_previous_buildkit() {
+  [ "$#" -gt 0 ] || set -- "${previous_scenarios[@]}"
+  buildkit_version=$previous_buildkit_version
+  buildkit_image=$previous_buildkit_image
+  out="$repo/testdata/buildkit-$buildkit_version"
+  names=("$@")
+}
+
 # docker_config writes the lab's own Docker configuration into dir, from the
 # user's configuration directory. The lab logs in to no registry, so the
 # configuration keeps the user's credential store and settings out of every
@@ -383,6 +398,11 @@ replace_records() {
 
 [ "${1:-}" = --isolated ] || run_isolated "$0" "$@"
 shift
+if [ "${1:-}" = --previous-buildkit ]; then
+  shift
+  use_previous_buildkit "$@"
+  set -- "${names[@]}"
+fi
 select_scenarios "$@"
 mkdir "$work"
 trap 'rm -rf "$work"' EXIT

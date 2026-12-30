@@ -626,6 +626,37 @@ func TestPlantedSecrets(t *testing.T) {
 				}
 			})
 		}},
+		{"provenance builderPlatform", true, func(b *bundle, v string) {
+			b.editAttrs(func(a map[string]any) {
+				a["build-arg:API_TOKEN"] = v
+				delete(a, "platform")
+			})
+			b.editProvenance(func(p map[string]any) {
+				internal := child(child(p, "buildDefinition"), "internalParameters")
+				delete(internal, "targetPlatform")
+				internal["builderPlatform"] = "linux/" + v
+			})
+		}},
+		{"history platform attribute", true, func(b *bundle, v string) {
+			b.editAttrs(func(a map[string]any) {
+				a["build-arg:API_TOKEN"] = v
+				a["platform"] = "linux/" + v
+			})
+			b.editProvenance(func(p map[string]any) {
+				delete(child(child(p, "buildDefinition"), "internalParameters"), "targetPlatform")
+			})
+		}},
+		{"history result platform", true, func(b *bundle, v string) {
+			b.editAttrs(func(a map[string]any) { a["build-arg:API_TOKEN"] = v })
+			b.editProvenance(func(p map[string]any) {
+				delete(child(child(p, "buildDefinition"), "internalParameters"), "targetPlatform")
+			})
+			b.editHistory(func(h map[string]any) {
+				h["Results"] = map[string]any{"linux/" + v: map[string]any{
+					"Attestations": []any{map[string]any{"digest": "sha256:" + b.layerHex(mediaTypeInToto)}},
+				}}
+			})
+		}},
 		{"provenance targetPlatform", true, func(b *bundle, v string) {
 			b.editAttrs(func(a map[string]any) { a["build-arg:API_TOKEN"] = v })
 			b.editProvenance(func(p map[string]any) {
@@ -666,6 +697,9 @@ func TestPlantedSecrets(t *testing.T) {
 			})
 		}},
 	}
+	platformSites := []string{
+		"provenance builderPlatform", "history platform attribute", "history result platform", "provenance targetPlatform",
+	}
 	seen := map[string]bool{}
 	collectPlanted := func(t *testing.T, plant func(*bundle, string), value string) (*bundle, *Record) {
 		t.Helper()
@@ -689,6 +723,9 @@ func TestPlantedSecrets(t *testing.T) {
 			}
 			seen[value] = true
 			b, rec := collectPlanted(t, tt.plant, value)
+			if slices.Contains(platformSites, tt.site) && rec.builds[0].platform != "linux/"+value {
+				t.Fatalf("platform = %q, want the planted value", rec.builds[0].platform)
+			}
 			_, otherRec := collectPlanted(t, tt.plant, other)
 			if got, want := mustJSON(t, mustSnapshot(t, rec)), mustJSON(t, mustSnapshot(t, otherRec)); !bytes.Equal(got, want) {
 				t.Errorf("snapshots of two secrets differ:\n%s\n%s", got, want)

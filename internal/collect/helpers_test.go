@@ -32,17 +32,15 @@ func fixturePaths(tb testing.TB) []string {
 	return paths
 }
 
-// fixturePath returns one scenario's record, for tests that need a known
-// structure.
+// fixturePath returns one scenario's record from the BuildKit version that
+// every scenario is recorded with, for tests that need a known structure.
 func fixturePath(tb testing.TB, scenario, name string) string {
 	tb.Helper()
-	for _, p := range fixturePaths(tb) {
-		if filepath.Base(filepath.Dir(p)) == scenario && filepath.Base(p) == name+".dockerbuild" {
-			return p
-		}
+	p := filepath.Join("..", "..", "testdata", "buildkit-v0.34.0", scenario, name+".dockerbuild")
+	if _, err := os.Stat(p); err != nil {
+		tb.Fatalf("Stat() error = %v", err)
 	}
-	tb.Fatalf("no %s/%s.dockerbuild in testdata", scenario, name)
-	return ""
+	return p
 }
 
 func readFile(tb testing.TB, path string) []byte {

@@ -180,6 +180,18 @@ listed=$(printf '%s\n' "${scenarios[@]}" | LC_ALL=C sort)
 recorded=$(cd "testdata/buildkit-$buildkit_version" && for d in */; do echo "${d%/}"; done | LC_ALL=C sort)
 expect_equal "scenario list" "$listed" "$recorded"
 expect_equal "repeated scenarios" "$(printf '%s\n' "${scenarios[@]}" | LC_ALL=C sort | uniq -d)" ""
+recorded=$(cd "testdata/buildkit-$previous_buildkit_version" && for d in */; do echo "${d%/}"; done | LC_ALL=C sort)
+expect_equal "scenarios of the previous BuildKit" "$(printf '%s\n' "${previous_scenarios[@]}" | LC_ALL=C sort)" "$recorded"
+
+previous_buildkit() {
+  use_previous_buildkit "$@"
+  printf '%s\n' "$buildkit_version" "$buildkit_image" "$out" "${names[*]}"
+}
+for named in '' bind-mount; do
+  expect_equal "previous BuildKit with names '$named'" "$(previous_buildkit ${named:+"$named"})" \
+    "$(printf '%s\n' "$previous_buildkit_version" "$previous_buildkit_image" \
+      "$repo/testdata/buildkit-$previous_buildkit_version" "${named:-${previous_scenarios[*]}}")"
+done
 
 # Scenario names.
 expect_pass known bind-mount

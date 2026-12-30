@@ -82,7 +82,7 @@ func listLimits() []listLimit {
 		return err
 	}
 	readHistory := func(lim limits, data []byte) error {
-		_, err := readPart(lim, data, "history record is not valid", func(p *jsonParts) error { return p.attrsErr })
+		_, err := readPart(lim, data, "history record is not valid", func(p *jsonParts) error { return p.historyErr })
 		return err
 	}
 	readManifest := func(lim limits, data []byte) error {
@@ -114,6 +114,28 @@ func listLimits() []listLimit {
 		{"manifest layers", func(l *limits, n int) { l.layers = n }, func(n int) []byte {
 			return []byte(`{"layers":` + list(n, `{}`) + `}`)
 		}, readManifest},
+		{"manifest layers", func(l *limits, n int) { l.layers = n }, func(n int) []byte {
+			return []byte(`{"Results":{"linux/amd64":{"Attestations":` + list(n, `{}`) + `}}}`)
+		}, readHistory},
+	}
+}
+
+// TestResultPlatformLimit checks the length of a result's platform, which is
+// compared once for each attestation that several platforms share.
+func TestResultPlatformLimit(t *testing.T) {
+	for _, n := range []int{maxPlatformBytes, maxPlatformBytes + 1} {
+		data := `{"Results":{"` + strings.Repeat("a", n) + `":{"Attestations":[{"digest":"x"}]}}}`
+		p, err := readJSON(testLimits(), []byte(data))
+		if n <= maxPlatformBytes {
+			if err != nil || p.historyErr != nil || len(p.history.platforms["x"]) != n {
+				t.Errorf("a platform of %d bytes gave %+v, error %v", n, p, err)
+			}
+			continue
+		}
+		var le *LimitError
+		if !errors.As(err, &le) || le.Limit != maxPlatformBytes {
+			t.Errorf("a platform of %d bytes error = %v, want LimitError", n, err)
+		}
 	}
 }
 

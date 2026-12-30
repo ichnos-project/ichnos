@@ -127,7 +127,7 @@ func decodeRecord(ctx context.Context, l *layout, lim limits) (*Record, error) {
 	if m.Config.MediaType != mediaTypeHistory {
 		return nil, unsupported("history record media type")
 	}
-	attrs, err := l.history(m.Config)
+	history, err := l.history(m.Config)
 	if err != nil {
 		return nil, err
 	}
@@ -151,6 +151,7 @@ func decodeRecord(ctx context.Context, l *layout, lim limits) (*Record, error) {
 			return nil, err
 		}
 		defined = defined || p.defined
+		p.platform = targetPlatform(&p, &history, desc.Digest)
 		b, ok, err := d.decode(p)
 		if err != nil {
 			return nil, err
@@ -175,7 +176,7 @@ func decodeRecord(ctx context.Context, l *layout, lim limits) (*Record, error) {
 	default:
 		state = provenanceMissing
 	}
-	return &Record{&recordData{attrs: attrs, vertices: vertices, builds: builds, provenance: state}}, nil
+	return &Record{&recordData{attrs: history.attrs, vertices: vertices, builds: builds, provenance: state}}, nil
 }
 
 func unsupported(what string) error {
@@ -241,18 +242,43 @@ func (l *layout) manifest() (manifest, error) {
 	return p.manifest, nil
 }
 
-// history returns the frontend attributes of the history record that d
-// names.
-func (l *layout) history(d descriptor) (map[string]string, error) {
+// history returns what Ichnos reads of the history record that d names.
+func (l *layout) history(d descriptor) (historyRecord, error) {
 	const what = "history record is not valid, or has an attribute that is not a string"
 	p, err := l.json(d, what)
 	if err != nil {
-		return nil, err
+		return historyRecord{}, err
 	}
-	if p.attrsErr != nil {
-		return nil, partError(p.attrsErr, what)
+	if p.historyErr != nil {
+		return historyRecord{}, partError(p.historyErr, what)
 	}
-	return p.attrs, nil
+	return p.history, nil
+}
+
+// targetPlatform returns the platform that a provenance's steps build for, or
+// an empty string when the record does not say. digest is the provenance's own.
+// BuildKit names the platform in the provenance only since v0.34.0. Before, a
+// build for several platforms names it in the history record's results, and any
+// other build has the one that was requested, or the builder's own when none
+// was (Client.Build in frontend/dockerui/build.go at v0.33.1). These are the
+// names that v0.34.0 writes, except that it adds the base image's OS version to
+// a Windows platform, and that a client other than buildx can request a platform
+// by another name, such as linux/arm64/v8.
+func targetPlatform(p *rawProvenance, h *historyRecord, digest string) string {
+	if p.platform != "" {
+		return p.platform
+	}
+	if platform := h.platforms[digest]; platform != "" {
+		return platform
+	}
+	switch requested := h.attrs["platform"]; {
+	case requested == "":
+		return p.builderPlatform
+	case strings.Contains(requested, ","):
+		return ""
+	default:
+		return requested
+	}
 }
 
 func (l *layout) provenance(d descriptor) (rawProvenance, error) {

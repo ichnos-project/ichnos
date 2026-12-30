@@ -108,9 +108,11 @@ func TestReportLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := labMisses()
+	checked := map[string]bool{}
 	for _, dir := range dirs {
 		scenario := filepath.Base(dir)
-		t.Run(scenario, func(t *testing.T) {
+		checked[scenario] = true
+		t.Run(filepath.Base(filepath.Dir(dir))+"/"+scenario, func(t *testing.T) {
 			base := labSnapshot(t, filepath.Join(dir, "base.dockerbuild"))
 			pr := labSnapshot(t, filepath.Join(dir, "pr.dockerbuild"))
 			r := Report(base, pr, compare.Builds(base, pr))
@@ -158,7 +160,9 @@ func TestReportLab(t *testing.T) {
 			}
 		})
 	}
-	if len(dirs) != len(want) {
-		t.Errorf("checked %d scenarios, want %d", len(dirs), len(want))
+	for scenario := range want {
+		if !checked[scenario] {
+			t.Errorf("scenario %q has no records", scenario)
+		}
 	}
 }
