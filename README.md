@@ -94,20 +94,6 @@ The builds must run on BuildKit v0.28.0 or later: older versions record their st
 
 Ichnos reads the build record BuildKit keeps for every build and removes the credentials it [recognizes](docs/snapshot.md#what-redaction-removes). It matches each step with the same step in the base branch's build, by its Dockerfile instruction, and finds the first step that missed the cache. It reports the result as Markdown or JSON. A cache miss never makes it fail. Later releases will also check the cache setup against rules that fire only on evidence, and report as a pull request comment, SARIF or OpenTelemetry data.
 
-An example of the planned pull request comment:
-
-> ### Docker build: 6 of 14 steps re-ran (main: all 14 cached) · about +3m 12s
->
-> | Step | Dockerfile | main | this PR | Time |
-> |---|---|---|---|---|
-> | 9 `COPY . .` | line 12 | cached | **ran** | +0.4s |
-> | 10 `RUN npm ci` | line 13 | cached | **ran** | +2m 41s |
-> | 4 more steps re-ran because step 9 changed | | | | +31s |
->
-> **First miss: step 9 `COPY . .`** (expected): `src/server.ts` changed in this pull request.<br>
-> **What it cost:** every later step re-ran, including `RUN npm ci` (2m 41s), which does not read `src/`.<br>
-> **Suggestion:** copy `package.json` and `package-lock.json` and run `npm ci` before `COPY . .`.
-
 ## Roadmap
 
 The [roadmap](ROADMAP.md) lists the planned releases, from an offline compare in v0.1 to stable configuration and report schemas in v1.0. The changes in each version are in its [release notes](https://github.com/ichnos-project/ichnos/releases), and the release process is described in [RELEASES.md](RELEASES.md).
