@@ -83,7 +83,8 @@ export" writes them and docker/build-push-action uploads them.
 With --repo, Ichnos also asks Git which files differ between the commits of the
 two builds, and names those that a step copies or mounts. The repository must
 hold both commits, so a shallow clone may not do. Ichnos fetches nothing and
-changes nothing there.
+changes nothing there. When a commit is missing, it writes the command that
+fetches it to stderr.
 
 The exit code is 0 when the builds were compared, whatever missed the cache, 2
 for a wrong argument or flag, 3 when a record or the repository cannot be read
@@ -125,6 +126,12 @@ func runCompare(ctx context.Context, opts compareOptions, streams Streams) error
 	}
 	if err := write(ctx, streams.Out, r); err != nil {
 		return &ExitError{Code: ExitInternal, Err: err}
+	}
+	if command := fetchCommand(base.snapshot, pr.snapshot, r); command != "" {
+		_, err := fmt.Fprintf(streams.Err, "To name the changed files, run this in the repository of --repo, and compare again:\n  %s\n", command)
+		if err != nil {
+			return &ExitError{Code: ExitInternal, Err: fmt.Errorf("writing to stderr: %w", err)}
+		}
 	}
 	return reportError(r)
 }
@@ -182,6 +189,20 @@ func redactorError(err error) error {
 		return &ExitError{Code: ExitNoInput, Err: err, Hint: "Leave out --repo to compare the builds without naming changed files."}
 	}
 	return &ExitError{Code: ExitInternal, Err: err}
+}
+
+// fetchCommand returns the command that fetches the commits that the repository
+// does not have, or "" when that would name no file. When the base build's is
+// missing, the other was not looked for, so the command fetches both.
+func fetchCommand(base, pr *snapshot.Snapshot, r *report.Report) string {
+	switch {
+	case r.Status != report.StatusCompared:
+	case r.GitDiff == report.GitDiffPRNotFound, r.GitDiff == report.GitDiffBaseNotFound && base.Commit == pr.Commit:
+		return "git fetch origin " + pr.Commit
+	case r.GitDiff == report.GitDiffBaseNotFound:
+		return "git fetch origin " + base.Commit + " " + pr.Commit
+	}
+	return ""
 }
 
 // noDiff returns why the commits of two builds cannot show what they copied, or
