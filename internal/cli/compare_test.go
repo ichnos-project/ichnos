@@ -142,6 +142,27 @@ func TestDocumentedExample(t *testing.T) {
 	}
 }
 
+// TestReadmeExample checks that the example in README.md is what the command
+// writes, as a block quote.
+func TestReadmeExample(t *testing.T) {
+	doc, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, pr := labPair("rotating-build-arg")
+	var out bytes.Buffer
+	if _, err := execute(t, &out, "compare", base, pr); err != nil {
+		t.Fatal(err)
+	}
+	var quote strings.Builder
+	for line := range strings.Lines(out.String()) {
+		quote.WriteString(strings.TrimRight("> "+line, " \n") + "\n")
+	}
+	if !strings.Contains(string(doc), "\n\n"+quote.String()+"\n") {
+		t.Errorf("README.md does not hold the report on rotating-build-arg:\n%s", quote.String())
+	}
+}
+
 func TestCompareNamesTheCause(t *testing.T) {
 	base, pr := labPair("changed-build-arg")
 	var out bytes.Buffer

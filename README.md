@@ -19,6 +19,46 @@ Ichnos is a command-line tool that explains why a container build missed its cac
 > [!IMPORTANT]
 > Ichnos is in early development. Until v1.0, a minor release can change its flags and formats. See the [roadmap](ROADMAP.md).
 
+## Example
+
+A pull request's build passes a new build number as the build argument `BUILD_ID`. The Dockerfile, shown here without the digest of its base image, is the same in both builds, and no line reads the number:
+
+```dockerfile
+FROM alpine:3.22
+ARG BUILD_ID
+WORKDIR /app
+COPY config.txt .
+RUN wc -c config.txt > size.txt
+COPY app.txt .
+RUN cat config.txt app.txt > bundle.txt
+```
+
+Line 5 and everything after it still run again. With Ichnos [installed](#getting-started), run this command in a clone of this repository to compare the [records of the two builds](testdata/buildkit-v0.34.0/rotating-build-arg):
+
+```console
+$ ichnos compare testdata/buildkit-v0.34.0/rotating-build-arg/base.dockerbuild testdata/buildkit-v0.34.0/rotating-build-arg/pr.dockerbuild
+```
+
+It writes this report:
+
+> ## Build cache report
+>
+> ### Platform `linux/amd64`
+>
+> **The first cache miss is line 5:** `RUN wc -c config.txt > size.txt`
+>
+> **Why:** The variable `BUILD_ID` was added, removed or given another value, which changes this line. If a variable is new or gone, another setting of its step may have changed too.
+>
+> **What to do:** If the value changes on every build, as a build number or a date does, set the variable as late in the Dockerfile as you can.
+>
+> **What it cost:** This step ran for 54ms. 2 later steps that build on it missed too, with 71ms of step time. Of those, these also have a change of their own: line 7.
+>
+> Cache hits: 2. Cache misses: 3.
+>
+> Cache import time: 8ms.
+
+BuildKit adds an `ARG` to the environment of every later `RUN` in its stage, even one that does not read it. Moving `ARG BUILD_ID` below the `RUN` lines lets later builds reuse them. This build is tiny, so the miss cost milliseconds; the same mistake above a dependency install or a compile step costs that step's whole time on every build.
+
 ## Why Ichnos?
 
 - Docker's build summary and hosted builders report cache hit rates and timings, but not why a step missed the cache. Build systems such as Gradle Develocity and BuildBuddy explain cache misses by comparing two builds; Ichnos brings that to container builds.
