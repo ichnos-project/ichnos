@@ -69,13 +69,21 @@ func compareWithRepo(t *testing.T, scenario, repo string) (r report.Report, mark
 	t.Helper()
 	base, pr := labPair(scenario)
 	var md, out bytes.Buffer
+	stderrs := map[string]string{}
 	for format, w := range map[string]*bytes.Buffer{"markdown": &md, "json": &out} {
-		if stderr, err := execute(t, w, "compare", "--repo", repo, "-f", format, base, pr); err != nil || stderr != "" {
-			t.Fatalf("compare --repo -f %s error = %v, stderr %q", format, err, stderr)
+		var err error
+		if stderrs[format], err = execute(t, w, "compare", "--repo", repo, "-f", format, base, pr); err != nil {
+			t.Fatalf("compare --repo -f %s error = %v", format, err)
 		}
 	}
 	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
 		t.Fatal(err)
+	}
+	missing := r.GitDiff == report.GitDiffBaseNotFound || r.GitDiff == report.GitDiffPRNotFound
+	for format, stderr := range stderrs {
+		if (stderr != "") != missing {
+			t.Errorf("compare --repo -f %s with gitDiff %q wrote %q to stderr", format, r.GitDiff, stderr)
+		}
 	}
 	return r, md.String()
 }
@@ -175,6 +183,103 @@ func TestCompareRepoWithoutDiff(t *testing.T) {
 		}
 		if !strings.Contains(markdown, "Changed files") {
 			t.Errorf("%s: the Markdown report does not say why it names no file:\n%s", tt.scenario, markdown)
+		}
+	}
+}
+
+// TestCompareRepoFetchCommand compares builds whose commits the repository does
+// not have, and follows the command that Ichnos gives.
+func TestCompareRepoFetchCommand(t *testing.T) {
+	origin, baseCommit, prCommit := twoCommits(t, "services/api/app.txt")
+	git(t, origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+	basePath, prPath := labPair("subdirectory-context")
+	commitOf := func(path string) string {
+		t.Helper()
+		b, err := readBuild(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.snapshot.Commit
+	}
+	basePath = writeRecord(t, plant(t, basePath, commitOf(basePath), baseCommit))
+	prPath = writeRecord(t, plant(t, prPath, commitOf(prPath), prCommit))
+
+	for _, tt := range []struct {
+		name    string
+		has     []string
+		fetches []string
+	}{
+		{"neither commit", nil, []string{baseCommit, prCommit}},
+		{"only the base build's commit", []string{baseCommit}, []string{prCommit}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			clone := t.TempDir()
+			git(t, clone, "init", "-q")
+			git(t, clone, "remote", "add", "origin", origin)
+			if tt.has != nil {
+				git(t, clone, append([]string{"fetch", "-q", "--depth=1", "origin"}, tt.has...)...)
+			}
+			for _, format := range []string{"markdown", "json"} {
+				var out bytes.Buffer
+				stderr, err := execute(t, &out, "compare", "-f", format, "--repo", clone, basePath, prPath)
+				want := "\n  git fetch origin " + strings.Join(tt.fetches, " ") + "\n"
+				if err != nil || !strings.HasSuffix(stderr, want) {
+					t.Fatalf("compare --repo error = %v, stderr %q, want the command %q", err, stderr, want)
+				}
+				if strings.Contains(out.String(), "git fetch") {
+					t.Errorf("the %s report holds the command:\n%s", format, &out)
+				}
+			}
+			git(t, clone, append([]string{"fetch", "-q", "origin"}, tt.fetches...)...)
+			var out bytes.Buffer
+			stderr, err := execute(t, &out, "compare", "--repo", clone, basePath, prPath)
+			if err != nil || stderr != "" || !strings.Contains(out.String(), "`services/api/app.txt`") {
+				t.Errorf("after the fetch, compare --repo error = %v, stderr %q, and the report\n%s", err, stderr, &out)
+			}
+		})
+	}
+}
+
+func TestFetchCommand(t *testing.T) {
+	for _, tt := range []struct {
+		status   report.Status
+		diff     report.GitDiff
+		base, pr string
+		want     string
+	}{
+		{report.StatusCompared, report.GitDiffPRNotFound, "a", "b", "git fetch origin b"},
+		{report.StatusCompared, report.GitDiffBaseNotFound, "a", "b", "git fetch origin a b"},
+		{report.StatusCompared, report.GitDiffBaseNotFound, "a", "a", "git fetch origin a"},
+		{report.StatusCompared, report.GitDiffCompared, "a", "b", ""},
+		{report.StatusCompared, report.GitDiffBaseDirty, "a", "b", ""},
+		{report.StatusNoCommonPlatform, report.GitDiffBaseNotFound, "a", "b", ""},
+		{report.StatusNoCommonPlatform, report.GitDiffPRNotFound, "a", "b", ""},
+	} {
+		r := &report.Report{Status: tt.status, GitDiff: tt.diff}
+		if got := fetchCommand(&snapshot.Snapshot{Commit: tt.base}, &snapshot.Snapshot{Commit: tt.pr}, r); got != tt.want {
+			t.Errorf("fetchCommand(%q, %q) with %q and %q = %q, want %q", tt.base, tt.pr, tt.status, tt.diff, got, tt.want)
+		}
+	}
+}
+
+// TestCompareRepoHostileCommit checks that only a commit of a record can reach the
+// command that a user is told to run.
+func TestCompareRepoHostileCommit(t *testing.T) {
+	base, pr := labPair("subdirectory-context")
+	b, err := readBuild(t.Context(), pr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := t.TempDir()
+	git(t, empty, "init", "-q")
+	for _, planted := range []string{
+		"--upload-pack=ichnos-fake", b.snapshot.Commit + ";ichnos-fake", b.snapshot.Commit + "\\nichnos-fake", "\\u001b[2Jichnos-fake",
+	} {
+		hostile := writeRecord(t, plant(t, pr, `"vcs:revision": "`+b.snapshot.Commit, `"vcs:revision": "`+planted))
+		var out bytes.Buffer
+		stderr, err := execute(t, &out, "compare", "-f", "json", "--repo", empty, base, hostile)
+		if err != nil || stderr != "" || !strings.Contains(out.String(), string(report.GitDiffPRNoCommit)) {
+			t.Errorf("a commit of %q: error = %v, stderr %q, want none and gitDiff %q", planted, err, stderr, report.GitDiffPRNoCommit)
 		}
 	}
 }
