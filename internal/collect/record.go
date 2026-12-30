@@ -156,9 +156,13 @@ func decodeRecord(ctx context.Context, l *layout, lim limits) (*Record, error) {
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			builds = append(builds, b)
+		if !ok {
+			continue
 		}
+		if err := checkPlatform(b.platform); err != nil {
+			return nil, err
+		}
+		builds = append(builds, b)
 	}
 	slices.SortFunc(builds, func(x, y build) int { return cmp.Compare(x.platform, y.platform) })
 	for i := 1; i < len(builds); i++ {
@@ -253,6 +257,24 @@ func (l *layout) history(d descriptor) (historyRecord, error) {
 		return historyRecord{}, partError(p.historyErr, what)
 	}
 	return p.history, nil
+}
+
+// platformSyntax is how containerd/platforms v1.0.0-rc.5, which BuildKit v0.34.0
+// uses, writes a platform: an OS with an optional version and features, an
+// architecture and a variant, or only "unknown".
+var platformSyntax = regexp.MustCompile(
+	`^[A-Za-z0-9_-]+(\(([A-Za-z0-9_.-]|%[0-9A-Fa-f]{2})*(\+([A-Za-z0-9_.-]|%[0-9A-Fa-f]{2})+)*\))?(/[A-Za-z0-9_.-]+){0,2}$`)
+
+// checkPlatform returns an error for a name that is not a platform's. An empty
+// one is a platform that the record does not name.
+func checkPlatform(name string) error {
+	switch {
+	case len(name) > maxPlatformBytes:
+		return &LimitError{What: "bytes in a platform name", Limit: maxPlatformBytes}
+	case name != "" && !platformSyntax.MatchString(name):
+		return malformed("record has a platform name that is not valid")
+	}
+	return nil
 }
 
 // targetPlatform returns the platform that a provenance's steps build for, or

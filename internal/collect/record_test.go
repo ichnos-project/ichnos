@@ -591,6 +591,87 @@ func TestDecodeRecordPlatform(t *testing.T) {
 	}
 }
 
+// TestDecodeRecordPlatformName checks a name from each part of the record that a
+// platform can come from.
+func TestDecodeRecordPlatformName(t *testing.T) {
+	sources := map[string]func(name string) recordParts{
+		"provenance": func(name string) recordParts {
+			p := simpleParts(t)
+			p.provenances = [][]byte{simpleProvenance(name).json(t)}
+			return p
+		},
+		"result": func(name string) recordParts {
+			p := simpleParts(t)
+			prov := simpleProvenance("").json(t)
+			p.provenances = [][]byte{prov}
+			p.history = mustJSON(t, map[string]any{"Results": map[string]any{name: map[string]any{
+				"Attestations": []any{map[string]any{"digest": blobDescriptor(mediaTypeInToto, prov).Digest}},
+			}}})
+			return p
+		},
+		"request": func(name string) recordParts {
+			p := simpleParts(t)
+			p.provenances = [][]byte{simpleProvenance("").json(t)}
+			p.history = historyJSON(t, map[string]string{"platform": name})
+			return p
+		},
+		"builder": func(name string) recordParts {
+			p := simpleParts(t)
+			prov := simpleProvenance("")
+			prov.internal = map[string]any{"builderPlatform": name}
+			p.provenances = [][]byte{prov.json(t)}
+			p.history = historyJSON(t, nil)
+			return p
+		},
+	}
+	longest := "linux/" + strings.Repeat("a", maxPlatformBytes-len("linux/"))
+	for _, tt := range []struct {
+		name  string
+		valid bool
+	}{
+		{"linux/amd64", true},
+		{"linux/arm/v7", true},
+		{"linux/arm64/v8", true},
+		{"windows(10.0.17763.1)/amd64", true},
+		{"windows(10.0.17763+win32k+a%2Bb)/amd64", true},
+		{"windows(+win32k)/amd64", true},
+		{"unknown", true},
+		{longest, true},
+		{"linux/amd64/v1/x", false},
+		{"linux//amd64", false},
+		{"linux/", false},
+		{"/amd64", false},
+		{"windows(10.0/amd64", false},
+		{"windows(%zz)/amd64", false},
+		{"windows(10+a%2)/amd64", false},
+		{"linux/amd64\n", false},
+		{"linux/amd64 (see example.com)", false},
+		{"linux/<b>", false},
+		{"linux/`x`", false},
+		{"linux/" + string(rune(0x202e)) + "46dma", false},
+		{"linux/" + string(rune(0x430)) + "md64", false},
+	} {
+		for source, parts := range sources {
+			rec, err := parts(tt.name).archive(t).decode(t.Context(), testLimits())
+			switch {
+			case tt.valid:
+				if err != nil || len(rec.builds) != 1 || rec.builds[0].platform != tt.name {
+					t.Errorf("%.40q in the %s: error = %v, want it kept", tt.name, source, err)
+				}
+			case !errors.Is(err, ErrMalformedRecord) || strings.Contains(err.Error(), tt.name):
+				t.Errorf("%.40q in the %s: error = %v, want ErrMalformedRecord that does not quote it", tt.name, source, err)
+			}
+		}
+	}
+	for source, parts := range sources {
+		_, err := parts(longest+"a").archive(t).decode(t.Context(), testLimits())
+		var le *LimitError
+		if !errors.As(err, &le) || le.Limit != maxPlatformBytes {
+			t.Errorf("a name of %d bytes in the %s: error = %v, want LimitError", maxPlatformBytes+1, source, err)
+		}
+	}
+}
+
 func TestDecodeRecordCancelled(t *testing.T) {
 	l, err := simpleParts(t).archive(t).layout(t.Context(), testLimits())
 	if err != nil {
@@ -923,6 +1004,9 @@ func FuzzDecodeRecord(f *testing.F) {
 		}
 		text := 0
 		for _, b := range rec.builds {
+			if platformErr := checkPlatform(b.platform); platformErr != nil {
+				t.Fatalf("decodeRecord() kept the platform %q: %v", b.platform, platformErr)
+			}
 			for _, s := range b.steps {
 				if s.vertex < -1 || s.vertex >= len(rec.vertices) {
 					t.Fatalf("step %q has vertex %d of %d", s.id, s.vertex, len(rec.vertices))
