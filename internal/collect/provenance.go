@@ -170,8 +170,16 @@ func (b *jsonBlobReader) readLocations(j *jsonReader, p *rawProvenance, id strin
 							return err
 						})
 					})
-					ranges = append(ranges, r)
-					return err
+					if err != nil {
+						return err
+					}
+					// BuildKit gives each line of an instruction a range of its own.
+					if n := len(ranges); n > 0 && ranges[n-1].continuedBy(r) {
+						ranges[n-1].end = r.end
+					} else {
+						ranges = append(ranges, r)
+					}
+					return nil
 				})
 			})
 			if err != nil {

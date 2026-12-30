@@ -110,6 +110,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 - `hits` counts the steps that used the cache, and the steps that BuildKit did not need because everything that reads them used it.
 - `changes` holds at most 20 changes for each miss, those that explain it first, and about 10,000 for the whole report, but at least one for each miss that has any. `omittedChanges` counts the rest, and is 0 when `changes` is complete.
 - Ichnos stops looking when a step has more than 1,000 inputs before it, or when the whole comparison reaches 10 million inputs, 10 million environment variables or 20 million checks of a [changed file](#changed-files). `possible` then holds `not-examined`, and `omittedChanges` does not count what was not looked at. This is the only value that `possible` can hold when the cause is not `unknown`: the cause is still certain, and `changes` may be missing some.
+- `text` is one line: continued lines are joined, and comments between them and the body of a here-document are left out. `lines` counts them all.
 - `text` holds at most 500 bytes and `name` at most 200, and both hold less when a report has tens of thousands of misses. Each of `noCacheStages` holds at most 200. A shortened one ends in `…`.
 
 ## Values
@@ -175,7 +176,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | `environment` | An environment variable was added, removed or given another value. |
 | `remote-source` | The line reads another file from a URL, another URL or another Git repository, or a Git repository in only one of the builds. Another commit of the same repository is not a change, because it does not show that a file that the line reads changed. |
 | `file` | A file that the line copies or mounts from a local build context differs between the commits of the two builds. `name` is its path from the root of the repository. |
-| `other-field` | Another field of the line changed, such as the user, a mount, a here-document whose variables have other values, or a path to copy from that holds a variable. A snapshot does not say which. |
+| `other-field` | Another field of the line changed, such as the user, a mount, the body of a here-document or the values of its variables, or a path to copy from that holds a variable. A snapshot does not say which. |
 
 `possible[]`:
 

@@ -99,6 +99,8 @@ type testStep struct {
 	inputs []string
 	digest string
 	ranges [][3]int
+	// locations replaces ranges when it is not nil.
+	locations any
 }
 
 type testProvenance struct {
@@ -128,7 +130,9 @@ func (p testProvenance) json(tb testing.TB) []byte {
 		if s.digest != "" {
 			mapping[s.digest] = s.id
 		}
-		if s.ranges != nil {
+		if s.locations != nil {
+			locations[s.id] = map[string]any{"locations": s.locations}
+		} else if s.ranges != nil {
 			var locs []map[string]any
 			for _, r := range s.ranges {
 				locs = append(locs, map[string]any{
@@ -754,8 +758,8 @@ func TestDecodeRecordLocations(t *testing.T) {
 	}{
 		{"no location", "FROM a\nRUN b\n", nil, "", lineRange{}, false},
 		{"one line", "FROM a\nRUN b\n", [][3]int{{0, 2, 2}}, "RUN b", lineRange{2, 2}, false},
-		{"multi-line instruction", "FROM a\nRUN b \\\n  && c\nRUN d\n", [][3]int{{0, 2, 3}}, "RUN b \\\n  && c", lineRange{2, 3}, false},
-		{"CRLF", "FROM a\r\nRUN b \\\r\n  c\r\n", [][3]int{{0, 2, 3}}, "RUN b \\\n  c", lineRange{2, 3}, false},
+		{"multi-line instruction", "FROM a\nRUN b \\\n  && c\nRUN d\n", [][3]int{{0, 2, 3}}, "RUN b   && c", lineRange{2, 3}, false},
+		{"CRLF", "FROM a\r\nRUN b \\\r\n  c\r\n", [][3]int{{0, 2, 3}}, "RUN b   c", lineRange{2, 3}, false},
 		{"BOM", "\xef\xbb\xbfFROM a\nRUN b\n", [][3]int{{0, 1, 1}}, "FROM a", lineRange{1, 1}, false},
 		{"no final newline", "FROM a\nRUN b", [][3]int{{0, 2, 2}}, "RUN b", lineRange{2, 2}, false},
 		{"empty line", "FROM a\n\n", [][3]int{{0, 2, 2}}, "", lineRange{2, 2}, false},
@@ -793,6 +797,127 @@ func TestDecodeRecordLocations(t *testing.T) {
 				t.Errorf("text, lines = %q, %v, want %q, %v", s.text, s.lines, tt.want, tt.wantLines)
 			}
 		})
+	}
+}
+
+// TestDecodeRecordLineByLine checks instructions that BuildKit writes as one
+// location with a range for each of its lines (toRanges in
+// frontend/dockerfile/parser/errors.go at v0.34.0).
+func TestDecodeRecordLineByLine(t *testing.T) {
+	const dockerfile = "FROM a\nRUN b \\\n  # why\n  && c\nFROM d\nRUN b \\\n  # why\n  && c\n"
+	at := func(ranges ...[2]int) map[string]any {
+		list := make([]any, len(ranges))
+		for i, r := range ranges {
+			list[i] = map[string]any{"start": map[string]int{"line": r[0]}, "end": map[string]int{"line": r[1]}}
+		}
+		return map[string]any{"ranges": list}
+	}
+	const whole = "RUN b   && c"
+	for _, tt := range []struct {
+		name      string
+		locations []any
+		want      string
+		wantLines lineRange
+	}{
+		{"one instruction", []any{at([2]int{2, 2}, [2]int{3, 3}, [2]int{4, 4})}, whole, lineRange{2, 4}},
+		{"the same one in two stages", []any{at([2]int{6, 6}, [2]int{7, 7}, [2]int{8, 8}), at([2]int{2, 2}, [2]int{3, 3}, [2]int{4, 4})}, whole, lineRange{2, 4}},
+		{"longer ranges", []any{at([2]int{2, 3}, [2]int{4, 4})}, whole, lineRange{2, 4}},
+		{"two locations that touch", []any{at([2]int{1, 1}), at([2]int{2, 2})}, "FROM a", lineRange{1, 1}},
+		{"a gap", []any{at([2]int{1, 1}, [2]int{4, 4})}, "FROM a", lineRange{1, 1}},
+		{"out of order", []any{at([2]int{5, 5}, [2]int{1, 1})}, "FROM a", lineRange{1, 1}},
+		{"end before start, then joined", []any{at([2]int{1, 3}, [2]int{4, 2})}, "", lineRange{}},
+		{"end before start, then a longer one", []any{at([2]int{5, 2}, [2]int{3, 6})}, "", lineRange{}},
+		{"from line 0", []any{at([2]int{0, 0}, [2]int{1, 1})}, "", lineRange{}},
+		{"past EOF", []any{at([2]int{8, 8}, [2]int{9, 9})}, "", lineRange{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			prov := testProvenance{platform: "linux/amd64", dockerfile: dockerfile, steps: []testStep{
+				{id: "step0", op: execOp("true"), digest: digestOf('a'), locations: tt.locations},
+			}}
+			p := simpleParts(t)
+			p.provenances = [][]byte{prov.json(t)}
+			rec, err := p.archive(t).decode(t.Context(), testLimits())
+			if tt.want == "" {
+				if !errors.Is(err, ErrMalformedRecord) {
+					t.Fatalf("decodeRecord() error = %v, want ErrMalformedRecord", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("decodeRecord() error = %v", err)
+			}
+			if s := rec.builds[0].steps[0]; s.text != tt.want || s.lines != tt.wantLines {
+				t.Errorf("text, lines = %q, %v, want %q, %v", s.text, s.lines, tt.want, tt.wantLines)
+			}
+		})
+	}
+}
+
+func TestInstruction(t *testing.T) {
+	for _, tt := range []struct {
+		name, lines string
+		escape      byte
+		want        string
+	}{
+		{"one line", "RUN a # b", '\\', "RUN a # b"},
+		{"empty", "", '\\', ""},
+		{"continued", "RUN a \\\n b#c \\\n d", '\\', "RUN a  b#c  d"},
+		{"blanks after the escape character", "RUN a \\ \t\n b", '\\', "RUN a  b"},
+		{"comments", "RUN a \\\n# b\n \t\u00a0# c \\\n d", '\\', "RUN a  d"},
+		{"comment last", "RUN a \\\n# b", '\\', "RUN a "},
+		{"more carriage returns", "RUN a\\\r\r\nb\r", '\\', "RUN ab"},
+		{"empty lines", "RUN a\\\n\n \t\nb", '\\', "RUN ab"},
+		{"only the escape character", "\\\nRUN a", '\\', "RUN a"},
+		{"two escape characters", "RUN a \\\\\nb", '\\', "RUN a \\\\"},
+		{"backtick", "RUN a `\n b\\\nc", '`', "RUN a  b\\"},
+		{"backtick that continues nothing", "RUN cat <<EOF > `x`\nb\nEOF", '\\', "RUN cat <<EOF > `x`"},
+		{"here-document", "RUN <<EOF\n#!/bin/sh\na\nEOF", '\\', "RUN <<EOF"},
+		{"here-document after continued lines", "RUN a \\\n# b <<\n && cat <\\\n<EOF\n# c \\\nd\nEOF", '\\', "RUN a  && cat <<EOF"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := instruction(tt.lines, tt.escape); got != tt.want {
+				t.Errorf("instruction(%q) = %q, want %q", tt.lines, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestInstructionSplitAnywhere checks that redaction reads the same text
+// wherever a line break splits an instruction, so that no break hides a
+// credential.
+func TestInstructionSplitAnywhere(t *testing.T) {
+	for _, whole := range []string{
+		"RUN curl https://ci:S3CRETVALUE@h.example/x",
+		"ENV API_TOKEN=S3CRETVALUE",
+		"RUN tool --password S3CRETVALUE && echo 'Authorization: Bearer S3CRETVALUE'",
+	} {
+		for i := 1; i < len(whole); i++ {
+			for _, lineBreak := range []string{"\\\n", "\\ \t\n", "\\\n# why \\\n", "\\\n\n"} {
+				if got := instruction(whole[:i]+lineBreak+whole[i:], '\\'); got != whole {
+					t.Fatalf("split at %d with %q: got %q, want %q", i, lineBreak, got, whole)
+				}
+			}
+		}
+	}
+}
+
+func TestEscapeCharacter(t *testing.T) {
+	for dockerfile, want := range map[string]byte{
+		"":                                       '\\',
+		"FROM a\n# escape=`\n":                   '\\',
+		"# escape=`\nFROM a\n":                   '`',
+		"# syntax=x/y:1\n#  ESCAPE = ` \nFROM a": '`',
+		"# escape=\\\nFROM a\n":                  '\\',
+		"# other=x\n# escape=`\nFROM a\n":        '\\',
+		"# a comment\n# escape=`\nFROM a\n":      '\\',
+		"\n# escape=`\nFROM a\n":                 '\\',
+		"#\u00a0escape=`\r\nFROM a\n":            '`',
+		"# e\u017fcape=`\nFROM a\n":              '\\',
+		"# chec\u212a=x\n# escape=`\nFROM a\n":   '\\',
+	} {
+		if got := escapeCharacter([]byte(dockerfile)); got != want {
+			t.Errorf("escapeCharacter(%q) = %q, want %q", dockerfile, got, want)
+		}
 	}
 }
 
@@ -903,6 +1028,7 @@ func prHitLines() map[string]map[string][]int {
 		"bind-mount":               one(2, 3),
 		"cache-mount-from":         one(2, 3),
 		"rerun-stage":              one(6),
+		"continued-line":           one(2, 3),
 		"scratch-image":            one(2, 3),
 	}
 }

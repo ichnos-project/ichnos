@@ -46,6 +46,7 @@ The first eight base builds use the same six-line Dockerfile, plus the extra lin
 | `cache-mount-from` | The content of `app/app.txt` in the named context `seed`, which the cache mount on line 4 starts from. The one on line 3 starts from `config`, which does not change | 2-3 | 4-5 | Mounted content changed |
 | `rerun-stage` | Adds a second `COPY` of a stage 1 file, as line 7. The base build exports with `mode=min` | 6 | 2-4, 7 | `incomplete-cache` |
 | `scratch-image` | Nothing, in a build that starts from `scratch` | 2-3 | None | None |
+| `continued-line` | `wc -c` becomes `wc -l` on line 5, in the middle of a `RUN` that spans lines 4 to 6 | 2-3 | 4-6, 7 | The instruction changed |
 
 `FROM` lines are left out of the table because they never report a hit in the lab, whose builder starts empty, even when every later step does. `ARG`, `ENV` and `USER` lines have no step. `changed-base-image` changes the text of the `FROM` line, so a tag that moves without a text change is not covered yet.
 

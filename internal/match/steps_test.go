@@ -453,6 +453,7 @@ func TestStepsLab(t *testing.T) {
 		"changed-dockerignore":     nil,
 		"changed-instruction":      {{4, 4, Replaced}},
 		"changed-next-to-added":    {{4, 4, Replaced}, {0, 5, Added}},
+		"continued-line":           {{4, 4, Replaced}},
 		"control":                  nil,
 		"copy-link":                {{4, 4, Replaced}},
 		"failed-cache-import":      nil,

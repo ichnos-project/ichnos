@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -60,6 +61,12 @@ type stepInput struct {
 // means the step has no location.
 type lineRange struct {
 	start, end int
+}
+
+// continuedBy reports whether next starts on the line after r. It is false when
+// either is not valid, so that joining them hides no malformed one.
+func (r lineRange) continuedBy(next lineRange) bool {
+	return 0 < r.start && r.start <= r.end && r.end < next.start && next.start-r.end == 1 && next.start <= next.end
 }
 
 type descriptor struct {
@@ -522,7 +529,7 @@ func (d *provenanceDecoder) decode(p rawProvenance) (build, bool, error) {
 			return build{}, false, &LimitError{What: "bytes of Dockerfile text", Limit: int64(d.lim.textBytes)}
 		}
 		d.text += size
-		steps[i].text = sources[first.source].text(first.lines)
+		steps[i].text = instruction(sources[first.source].text(first.lines), sources[first.source].escape)
 		steps[i].lines = first.lines
 	}
 	return build{platform: p.platform, steps: steps}, true, nil
@@ -572,6 +579,61 @@ func stepDefinition(v jsontext.Value) (jsontext.Value, error) {
 	return v, nil
 }
 
+// instruction returns the instruction that lines hold as one line, as BuildKit
+// reads it: continued lines are joined, without the comments and empty lines
+// between them (Parse in frontend/dockerfile/parser/parser.go at v0.34.0).
+// Redaction needs that form, because a line break can split a credential or its
+// name. The body of a here-document, which is what follows the instruction, is
+// left out: it can be a whole file, in a format that redaction does not know.
+func instruction(lines string, escape byte) string {
+	var b strings.Builder
+	first := true
+	for line := range strings.Lines(lines) {
+		line = strings.TrimRight(line, "\r\n")
+		start := strings.TrimLeftFunc(line, unicode.IsSpace)
+		if !first && (start == "" || start[0] == '#') {
+			continue
+		}
+		first = false
+		end := strings.TrimRight(line, " \t")
+		n := len(end) - 1
+		if n < 0 || end[n] != escape || n > 0 && end[n-1] == escape {
+			b.WriteString(line)
+			break
+		}
+		b.WriteString(end[:n])
+	}
+	return b.String()
+}
+
+// parserDirective is what follows the # of a comment that can set how BuildKit
+// reads a Dockerfile.
+var parserDirective = regexp.MustCompile(`^([a-zA-Z]+)\s*=\s*(.+?)\s*$`)
+
+// escapeCharacter returns the character that continues a line of a Dockerfile:
+// a backslash, unless an escape directive sets a backtick. The first line that
+// is no directive ends them (frontend/dockerfile/parser/directives.go at
+// v0.34.0).
+func escapeCharacter(dockerfile []byte) byte {
+	for line := range bytes.Lines(dockerfile) {
+		comment, ok := bytes.CutPrefix(bytes.TrimLeftFunc(line, unicode.IsSpace), []byte("#"))
+		m := parserDirective.FindSubmatch(bytes.TrimLeftFunc(comment, unicode.IsSpace))
+		if !ok || m == nil {
+			break
+		}
+		switch strings.ToLower(string(m[1])) {
+		case "escape":
+			if string(m[2]) == "`" {
+				return '`'
+			}
+		case "syntax", "check":
+		default:
+			return '\\'
+		}
+	}
+	return '\\'
+}
+
 type location struct {
 	source int
 	lines  lineRange
@@ -589,8 +651,10 @@ func (l location) compare(m location) int {
 // them start, so its memory grows with the lines that steps refer to, not
 // with the Dockerfile.
 type sourceLines struct {
-	data  []byte
-	lines int
+	data []byte
+	// escape is the character that continues a line.
+	escape byte
+	lines  int
 	// starts[i] is the offset where line needed[i] starts, or the length of
 	// data when the Dockerfile has fewer lines.
 	needed []int
@@ -606,7 +670,7 @@ func newSourceLines(data []byte, needed []int) *sourceLines {
 	}
 	slices.Sort(needed)
 	needed = slices.Compact(needed)
-	l := &sourceLines{data: data, needed: needed, starts: make([]int, len(needed))}
+	l := &sourceLines{data: data, escape: escapeCharacter(data), needed: needed, starts: make([]int, len(needed))}
 	for k := range l.starts {
 		l.starts[k] = len(data)
 	}

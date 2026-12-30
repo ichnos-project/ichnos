@@ -1,7 +1,7 @@
 # What a Snapshot Holds
 
 > [!IMPORTANT]
-> No command writes `snapshot.json` yet. This page describes version 1 of the schema and of the fingerprint rules.
+> No command writes `snapshot.json` yet. This page describes version 1 of the schema and version 2 of the fingerprint rules.
 
 A snapshot is Ichnos's record of one build: the steps it ran, whether each one used the cache, and fingerprints of what each one depends on. Ichnos takes it from BuildKit's build record, removes credentials first, and compares two snapshots to explain a cache miss. Baselines are stored as snapshots, so a snapshot can end up in a cache or an artifact that other people can read.
 
@@ -40,7 +40,8 @@ A step's `vertex` and `environment` are always written, because 0 is an index an
 
 | Field | Type |
 |---|---|
-| `schemaVersion`, `fingerprintVersion` | Integer, 1 |
+| `schemaVersion` | Integer, 1 |
+| `fingerprintVersion` | Integer, 2 |
 | `provenance` | `read`, `missing`, `unsupported` or `no-steps` |
 | `platforms[]` | `platform` (string), `withheld`, `steps[]`, `environments[][]`, `contexts[]` |
 | `platforms[].steps[]` | `op`, `sourceKind`, `material`, `text`, `lines` (`start`, `end`), `vertex`, `inputs[]`, `contentKeyed`, `environment`, `fingerprints` (`command`, `other`, `paths`, `ancestor`), `withheld`, `withheldAncestor`, `fromLocalContext`, `fromGit`, `fromHTTP`, `sources[]` (`context`, `path`), `sourcesPartial` |
@@ -69,7 +70,7 @@ Values:
 
 ## Plain Text and Fingerprints
 
-These are kept as text, after redaction: Dockerfile instructions, platform names, the source paths of `COPY`, `ADD` and the sources mounted into `RUN` steps, `.dockerignore` patterns, build context names and directories, build argument and environment variable names, stage names, the commit and `sourceDateEpoch`. Dockerfile instructions are kept as the repository commits them, so a literal value on an `ENV` line stays unless its name looks like a credential.
+These are kept as text, after redaction: Dockerfile instructions, platform names, the source paths of `COPY`, `ADD` and the sources mounted into `RUN` steps, `.dockerignore` patterns, build context names and directories, build argument and environment variable names, stage names, the commit and `sourceDateEpoch`. A Dockerfile instruction keeps the words that the repository commits, so a literal value on an `ENV` line stays unless its name looks like a credential.
 
 All of that text comes from a build record, which the author of a pull request controls. Anything that shows it, such as a report or a pull request comment, must escape every text field for where it goes. A source path is relative to its build context, and a directory to the root of the Git work tree. Treat both as untrusted: check that each stays local, as Go's `filepath.IsLocal` does, and open it only within its root, as through an `os.Root`. A source path or directory that is not a clean relative path, or that holds a backslash, a colon, a character that is not graphic or a name that Windows reserves, such as `NUL` or `com1.txt`, is left out. The step's `fingerprints.paths` still covers a source path that is left out, and the step's `sourcesPartial` is then `true`. It is also `true` for a copy that reads only a part of a path, as with `COPY --exclude` or `COPY --parents`. buildx records the directory with the path separator of the system it runs on, so a record made on Windows has no `dir`.
 
@@ -90,9 +91,11 @@ A step that lost a value this way is marked `withheld`, and Ichnos does not clai
 
 Removing every 8 bytes of a credential also removes what a credential shares with other text, such as the host of a URL-shaped credential, and withholds those steps. That is the accepted cost of leaving no part of a credential behind. Measured on the 56 lab records, which have 500 steps: a credential such as `https://ci-user:token@registry.example.com/`, or a GitHub URL with a token, withholds no step, because no step there holds a `https://` URL; one that shares `localhost:8080/` with the `ADD` URL of the `remote-add` scenario withholds 4 steps in its 2 records, and 8 of the 382 steps from Dockerfile lines are withheld or descend from one.
 
+A step's `text` is its instruction as BuildKit reads it: one line, with continued lines joined and without the comments and empty lines between them. The body of a here-document is left out, because it can be a whole file in a format that redaction does not know. `lines` counts all of these lines.
+
 Redaction replaces what it removes from kept text with `***`. That can appear in a step's `text` and source `path`s, a platform name, a context's `name` and `ignorePatterns`, the `noCache` stages, and the names of build arguments and environment variables. Each comes with `withheld` set where it is kept: on the step, the platform, the context, `noCache`, the build argument or the environment variable. A withheld build argument or environment variable has no `value`, and a withheld context directory is left out. A list of `.dockerignore` patterns that holds a credential, runs across one or shares 8 bytes with one is withheld whole, so the context keeps no patterns. A context whose name redaction changed has no `dir`, and neither has one whose redacted name another context has too. Text can hold `***` of its own, as a `COPY` wildcard does, so only `withheld` says whether redaction changed it.
 
-Redaction cannot recognize every credential. A token used alone as the user name of a URL is kept when what comes before its first `/`, `?` or `#` reads as a host name with a dot, as in `https://ab.cd/ef@host/`, because that is also how `git+https://github.com/org/repo.git@v1` is written. A part of a credential shorter than 8 bytes is kept, as text and in fingerprints. A literal credential is also kept when no name or option above marks it, such as after `-p` in `docker login -p`, after `password` in a netrc line, between XML tags, in a YAML list, or after a comment inside a continued instruction. So is one that starts with `-` after its option, which reads as the next option, and one whose name joins words that Ichnos does not know, such as `ROOTPASS`. Text that only one tool's own grammar shows to be a credential is kept too, and so is part of some quoted values:
+Redaction cannot recognize every credential. A token used alone as the user name of a URL is kept when what comes before its first `/`, `?` or `#` reads as a host name with a dot, as in `https://ab.cd/ef@host/`, because that is also how `git+https://github.com/org/repo.git@v1` is written. A part of a credential shorter than 8 bytes is kept, as text and in fingerprints. A literal credential is also kept when no name or option above marks it, such as after `-p` in `docker login -p`, after `password` in a netrc line, between XML tags, or in a YAML list. So is one that starts with `-` after its option, which reads as the next option, and one whose name joins words that Ichnos does not know, such as `ROOTPASS`. Text that only one tool's own grammar shows to be a credential is kept too, and so is part of some quoted values:
 
 - a value that follows its name with only a space, as in `npm config set //registry.example/:_authToken x`, `aws configure set aws_secret_access_key x` and the SQL `PASSWORD 'x'`;
 - a password joined to several short options, as in `curl -sSLuuser:password`, where nothing shows which `u` starts the value;

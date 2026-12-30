@@ -219,6 +219,31 @@ func (b *bundle) editDockerfile(edit func(string) string) {
 	})
 }
 
+// continueLastStep adds text to the last line of the Dockerfile, and a range
+// for each of the lines that this adds, as BuildKit writes them.
+func (b *bundle) continueLastStep(text string) {
+	last := 0
+	b.editDockerfile(func(s string) string {
+		last = strings.Count(s, "\n")
+		return strings.TrimSuffix(s, "\n") + text
+	})
+	b.editProvenance(func(p map[string]any) {
+		for _, l := range asMap(child(metadata(p), "source")["locations"]) {
+			for _, loc := range asList(asMap(l)["locations"]) {
+				ranges := asList(asMap(loc)["ranges"])
+				if len(ranges) != 1 || fmt.Sprint(child(asMap(ranges[0]), "end")["line"]) != fmt.Sprint(last) {
+					continue
+				}
+				for i := range strings.Count(text, "\n") - 1 {
+					at := map[string]any{"line": last + 1 + i}
+					ranges = append(ranges, map[string]any{"start": at, "end": at})
+				}
+				asMap(loc)["ranges"] = ranges
+			}
+		}
+	})
+}
+
 func (b *bundle) appendStatus(data []byte) {
 	hex := b.layerHex(mediaTypeStatus)
 	b.setBlob(hex, concat(b.blob(hex), data))
@@ -509,6 +534,12 @@ func TestPlantedSecrets(t *testing.T) {
 					}
 				}
 			})
+		}},
+		{"provenance Dockerfile credential over several lines", true, func(b *bundle, v string) {
+			b.continueLastStep(" \\\n # why\n && tool --pass\\\nword \\ \n\n" + v + " make\n")
+		}},
+		{"provenance Dockerfile here-document", false, func(b *bundle, v string) {
+			b.continueLastStep(" && cat <<EOF\npassword: |\n  " + v + "\nEOF\n")
 		}},
 		{"provenance Dockerfile line outside any step", false, func(b *bundle, v string) {
 			b.editDockerfile(func(s string) string { return s + "# " + v + "\n" })
