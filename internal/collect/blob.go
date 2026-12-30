@@ -357,8 +357,9 @@ func (b *jsonBlobReader) readAttrs(j *jsonReader, h *historyRecord) error {
 	})
 }
 
-// maxPlatformBytes caps the platform name of a result, which is compared once
-// for each attestation that several platforms share.
+// maxPlatformBytes caps a platform name. The name of a result is checked before
+// it is kept, because it is compared once for each attestation that several
+// platforms share.
 const maxPlatformBytes = 1024
 
 // readResults reads the platform of each attestation in a history record. The
