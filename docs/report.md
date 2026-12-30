@@ -100,7 +100,7 @@ Every field is always written, except a change's `name`. A list with nothing in 
 | `notCompared[]` | Each `platform` that was not compared, and the `reason`. |
 
 - A `step` has its Dockerfile `text`, after redaction, and its `lines` (`start` and `end`, from 1). They are from the pull request's Dockerfile, except in a `removed` change, where they are from the base build's.
-- `follows` is an index in `misses`, from 0, of the first miss that the step descends from. It is -1 unless the cause is `earlier-miss`.
+- `follows` is an index in `misses`, from 0, of the first miss that the step descends from. It is -1 unless the cause is `earlier-miss`. The step can also descend from a later miss in the list, which the report does not record, so the time of the steps that follow a miss is not always what fixing that miss alone saves.
 - `millis` is 0 when the record does not say how long a step ran, or when it ran for less than a millisecond. Steps can run at the same time, and platforms can share a step, which is then a miss of each, so a sum can be longer than the build.
 - `importMillis` and `exportMillis` leave out each import or export that the record gives no start for, or no later end. They are 0 when that leaves none, as when the build had none, and when the time is less than a millisecond. So 0 does not show that the build had no import or export.
 - `notCompared` is sorted by `platform`. Redaction can leave several platforms with one name: those with the same `reason` too are listed once.
