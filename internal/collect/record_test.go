@@ -643,6 +643,7 @@ func TestDecodeRecordPlatformName(t *testing.T) {
 		{"/amd64", false},
 		{"windows(10.0/amd64", false},
 		{"windows(%zz)/amd64", false},
+		{"linux(1:2)/amd64", false},
 		{"windows(10+a%2)/amd64", false},
 		{"linux/amd64\n", false},
 		{"linux/amd64 (see example.com)", false},

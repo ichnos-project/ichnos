@@ -259,9 +259,11 @@ func (l *layout) history(d descriptor) (historyRecord, error) {
 	return p.history, nil
 }
 
-// platformSyntax is how containerd/platforms v1.0.0-rc.5, which BuildKit v0.34.0
-// uses, writes a platform: an OS with an optional version and features, an
-// architecture and a variant, or only "unknown".
+// platformSyntax is the syntax that containerd/platforms v1.0.0-rc.5, which
+// BuildKit v0.34.0 uses, reads: an OS with an optional version and features, an
+// architecture and a variant. The library can write an OS version that it does
+// not read, because it escapes few characters. Such a name is refused, since it
+// could hold any text.
 var platformSyntax = regexp.MustCompile(
 	`^[A-Za-z0-9_-]+(\(([A-Za-z0-9_.-]|%[0-9A-Fa-f]{2})*(\+([A-Za-z0-9_.-]|%[0-9A-Fa-f]{2})+)*\))?(/[A-Za-z0-9_.-]+){0,2}$`)
 
